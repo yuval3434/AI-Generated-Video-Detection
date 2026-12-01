@@ -30,7 +30,7 @@ The tool combines three checks:
 | `backend/` | API server |
 | `frontend/` | Upload page |
 | `notebooks/` | Experiments |
-| `docs/` | Course submissions: proposal, review, requirements (Word and Markdown) |
+| `docs/` | Course submissions: proposal, review, requirements |
 
 ## Setup
 
