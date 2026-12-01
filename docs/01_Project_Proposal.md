@@ -43,9 +43,9 @@ We will check each part separately and then the full tool.
 
 ## Team and next steps
 
-We are a team of three, and each member owns one part of the system.
+We are a team of three and work together on most tasks. Each member leads one part of the system and makes sure it is finished.
 
-| Member | Initial responsibility |
+| Member | Leads |
 |---|---|
 | Yuval Dror | Backend, API and deployment |
 | Doran Cordova | Face model training and evaluation |
