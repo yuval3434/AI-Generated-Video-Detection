@@ -23,7 +23,7 @@ Our largest uncertainty is whether we can train a face model that works clearly 
 - **Question:** can our own face model reach an AUC of 0.7 or more?
 - **Small test:** take a sample of FaceForensics++, crop the faces from the frames, fine-tune a pretrained CNN on Google Colab or Kaggle, and test it on unseen FaceForensics++ videos and on Celeb-DF.
 - **Decision rule:** AUC of 0.7 or more – continue as planned. Below 0.7 – one more week of improvements (more data, another model, more frames per video). Still below 0.7 – use an existing open-source face model and focus our work on the content check and the combined score.
-- **Owner and time limit:** Doran Cordova, within two weeks of getting dataset access. Reviewer: Yuval Dror.
+- **Who and time limit:** the whole team, led by Doran Cordova, within two weeks of getting dataset access.
 
 | Result | What we do next |
 |---|---|
@@ -48,19 +48,21 @@ M2 and M3 run in parallel, because they do not depend on each other. Dates assum
 
 ## 4. Tasks and team capacity
 
+We work on most tasks together, as a team. For each task one member is the lead: they drive it and make sure it is finished on time. Every change is checked by another member through a pull request before it is merged.
+
 Each member plans about 8 hours a week. That gives the team about 24 hours a week, or about 120 hours until 11 January.
 
-| Task | Completion check | Owner | Reviewer | Depends on | Estimate |
-|---|---|---|---|---|---|
-| T1 – Request access to FaceForensics++, Celeb-DF, FakeAVCeleb | Access approved by email | Doran | Yuval | – | 2 h |
-| T2 – Script to extract frames and crop faces | Face crops saved for 100 sample videos | Doran | Liam | T1 | 10 h |
-| T3 – Train and test the face model | AUC on FaceForensics++ and Celeb-DF reported | Doran | Yuval | T2 | 15 h |
-| T4 – Speech to text for an uploaded video | Transcript saved for 10 test videos | Liam | Doran | – | 8 h |
-| T5 – Scam prompt and scoring with an LLM | 20 sample transcripts scored, results recorded | Liam | Yuval | T4 | 12 h |
-| T6 – Backend API for upload and analysis | Upload returns a job result through the API | Yuval | Liam | – | 15 h |
-| T7 – Combine scores into a risk level | Rule from requirement R7 gives the same level for the same input | Yuval | Doran | T3, T5 | 6 h |
-| T8 – Upload and result web page | A user uploads a video and sees the result | Liam | Yuval | T6 | 12 h |
-| T9 – Acceptance tests and README setup | R1 to R9 tested, another student runs the demo | Yuval | Liam | T7, T8 | 10 h |
+| Task | Completion check | Lead | Depends on | Estimate (team hours) |
+|---|---|---|---|---|
+| T1 – Request access to FaceForensics++, Celeb-DF, FakeAVCeleb | Access approved by email | Doran | – | 2 h |
+| T2 – Script to extract frames and crop faces | Face crops saved for 100 sample videos | Doran | T1 | 10 h |
+| T3 – Train and test the face model | AUC on FaceForensics++ and Celeb-DF reported | Doran | T2 | 15 h |
+| T4 – Speech to text for an uploaded video | Transcript saved for 10 test videos | Liam | – | 8 h |
+| T5 – Scam prompt and scoring with an LLM | 20 sample transcripts scored, results recorded | Liam | T4 | 12 h |
+| T6 – Backend API for upload and analysis | Upload returns a job result through the API | Yuval | – | 15 h |
+| T7 – Combine scores into a risk level | Rule from requirement R7 gives the same level for the same input | Yuval | T3, T5 | 6 h |
+| T8 – Upload and result web page | A user uploads a video and sees the result | Liam | T6 | 12 h |
+| T9 – Acceptance tests and README setup | R1 to R9 tested, another student runs the demo | Yuval | T7, T8 | 10 h |
 
 The tasks add up to about 90 hours. The remaining 30 hours are buffer for integration, fixes, and the next feedback meeting.
 
@@ -74,6 +76,6 @@ The tasks add up to about 90 hours. The remaining 30 hours are buffer for integr
 | No free LLM fits our needs | No content check | Use an open model we run ourselves, or a simple keyword baseline |
 | Exam period reduces our hours | Milestones move later | The 30 hours of buffer cover about one week |
 
-**Next milestone:** M1 – data baseline, owned by Doran. It resolves our first uncertainty: whether we can get and prepare the data.
+**Next milestone:** M1 – data baseline, led by Doran. It resolves our first uncertainty: whether we can get and prepare the data.
 
 **Next task:** T1 – send the three dataset access requests this week.

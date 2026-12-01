@@ -127,7 +127,7 @@ Our contribution is one open, explained risk score that combines the face and th
 - **Question:** can we train a face model that works clearly better than guessing, with free GPU time?
 - **Test:** fine-tune a pretrained CNN on face crops from a FaceForensics++ sample, then test it on Celeb-DF.
 - **Decision rule:** if the model reaches an AUC of 0.7 or more on FaceForensics++ test data, we continue as planned. If not, we use an existing open-source face detector and put our effort into the content check and the combined score.
-- **Owner and time limit:** the model owner, within two weeks of getting dataset access.
+- **Who and time limit:** the whole team, led by Doran Cordova, within two weeks of getting dataset access.
 
 ### Decisions changed by the evidence
 
