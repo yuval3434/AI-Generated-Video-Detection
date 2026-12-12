@@ -1,3 +1,6 @@
+# Config (config.yaml)
+pyyaml
+
 # Video and images
 opencv-python>=4.8,<5
 numpy

@@ -100,7 +100,9 @@ Output:
 
 - `results/<detector>_<date>.csv` - one row per video: file, label (0 = real, 1 = fake), prob, frames, time, and `per_frame` (JSON list of the per-frame scores)
 - `results/<detector>_<date>.png` - histogram of the fake probability for real and fake videos
-- Printed summary: AUROC, accuracy at threshold 0.5, number of videos with no face found, average time per video
+- Printed summary: AUROC, accuracy at 0.5, accuracy with the dashboard labels (below 0.4 real, above 0.6 fake; videos in between are counted as Uncertain, not as errors), number of videos with no face found, average time per video
+
+The thresholds live in `config.yaml` and are shared by the dashboard and the evaluation. Change them there only.
 
 Videos where no face was found have an empty `prob`. They are counted separately and left out of AUROC and accuracy.
 
@@ -127,6 +129,7 @@ TODO (Doran): add a table of results per detector after the first real run.
 | Path | Content |
 | --- | --- |
 | `app.py` | Streamlit dashboard |
+| `config.yaml` | Shared settings: the real / uncertain / fake thresholds |
 | `detectors/base.py` | Shared `Detector` interface (agreed by the team, do not change) |
 | `detectors/gend_detector.py` | GenD face detector. `gend_lib/` holds the GenD inference code (MIT) |
 | `detectors/dummy_detector.py` | Random detector, for testing the dashboard and the evaluation |

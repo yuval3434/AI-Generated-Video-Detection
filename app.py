@@ -7,6 +7,7 @@ from pathlib import Path
 
 import imageio_ffmpeg
 import streamlit as st
+import yaml
 
 from utils.video import video_duration
 
@@ -14,8 +15,9 @@ from utils.video import video_duration
 # from detectors.dummy_detector import DummyDetector; DETECTOR = DummyDetector
 from detectors.gend_detector import GenDDetector; DETECTOR = GenDDetector
 
-REAL_BELOW = 0.4  # prob < REAL_BELOW  -> Likely real
-FAKE_ABOVE = 0.6  # prob > FAKE_ABOVE  -> Likely fake
+_THRESHOLDS = yaml.safe_load((Path(__file__).parent / "config.yaml").read_text())["thresholds"]
+REAL_BELOW = _THRESHOLDS["real_below"]  # prob < REAL_BELOW  -> Likely real
+FAKE_ABOVE = _THRESHOLDS["fake_above"]  # prob > FAKE_ABOVE  -> Likely fake
 MAX_SECONDS = 60
 FILE_TYPES = ["mp4", "mov", "webm"]
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()  # bundled ffmpeg, no system install needed
