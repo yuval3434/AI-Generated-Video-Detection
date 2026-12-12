@@ -125,12 +125,22 @@ Add a line to `DETECTORS` in `scripts/evaluate.py`, then run `python scripts/eva
 
 TODO (Doran): add a table of results per detector after the first real run.
 
+## Tests
+
+```bat
+pytest
+```
+
+Small tests that run in a few seconds without downloading a model: `sample_frames` on a tiny generated video,
+the dummy detector output format, and the evaluation metrics on a fake CSV.
+
 ## Project structure
 
 | Path | Content |
 | --- | --- |
 | `app.py` | Streamlit dashboard |
 | `config.yaml` | Shared settings: the real / uncertain / fake thresholds |
+| `tests/` | Automated tests (`pytest`) |
 | `detectors/base.py` | Shared `Detector` interface (agreed by the team, do not change) |
 | `detectors/gend_detector.py` | GenD face detector. `gend_lib/` holds the GenD inference code (MIT) |
 | `detectors/dummy_detector.py` | Random detector, for testing the dashboard and the evaluation |

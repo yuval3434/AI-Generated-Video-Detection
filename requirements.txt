@@ -25,3 +25,6 @@ matplotlib
 # Dashboard
 streamlit
 imageio-ffmpeg  # bundled ffmpeg for converting the video preview to H.264
+
+# Tests
+pytest
