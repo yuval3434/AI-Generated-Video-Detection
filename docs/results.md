@@ -1,0 +1,51 @@
+# Evaluation results
+
+Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
+this file keeps the summary. Add a new section for every run that matters.
+
+## 2026-12-12 - GenD models on SDFVD
+
+**Setup**
+- Test set: [SDFVD](https://huggingface.co/datasets/Hemgg/SDFVD-video-dataset), 53 real + 53 face-swap fakes, 2-6 s clips, 720p
+  (see [data/README.md](../data/README.md)).
+- `GenDDetector` with default settings: 1 frame per second, largest face per frame, `prob` = mean over frames with a face.
+  That gives only 3-6 frames per video (median 4).
+- Labels as in the dashboard (`config.yaml`): below 0.4 Likely real, above 0.6 Likely fake, in between Uncertain.
+- RTX 3050 Laptop GPU (4 GB).
+
+```bat
+python scripts/evaluate.py --detector gend --model yermandy/GenD_CLIP_L_14
+python scripts/evaluate.py --detector gend --model yermandy/GenD_PE_L
+python scripts/evaluate.py --detector gend --model yermandy/GenD_DINOv3_L
+```
+
+| Model | AUROC | Accuracy @ 0.5 | Accuracy @ 0.4/0.6 (decided) | Uncertain | Real labelled Likely fake | Fake labelled Likely real | Time / video |
+|---|---|---|---|---|---|---|---|
+| `GenD_CLIP_L_14` (current default) | 0.883 | 0.783 | 0.849 (86 videos) | 20 (10 real, 10 fake) | 12 of 53 | 1 of 53 | 1.35 s |
+| `GenD_PE_L` | **0.957** | **0.868** | **0.889** (99 videos) | 7 (7 real, 0 fake) | **9 of 53** | 2 of 53 | 1.36 s |
+| `GenD_DINOv3_L` | not run | | | | | | |
+
+Median `prob`: CLIP 0.359 for real / 0.867 for fake; PE 0.081 for real / 0.939 for fake.
+Face found in all 106 videos for both models.
+
+**Aggregation** (`scripts/compare_aggregation.py`, AUROC on the same runs, no model rerun):
+
+| Model | mean (current) | median | trimmed mean 10% | max |
+|---|---|---|---|---|
+| `GenD_CLIP_L_14` | 0.883 | 0.878 | 0.883 | 0.871 |
+| `GenD_PE_L` | 0.957 | 0.953 | 0.957 | 0.913 |
+
+With fewer than 10 frames the trimmed mean drops nothing, so it equals the mean here.
+
+**Takeaways**
+- `GenD_PE_L` separates real from fake clearly better than `GenD_CLIP_L_14` on SDFVD, at the same speed and with fewer false alarms.
+- The mean is the best (or tied) way to combine frames for both models. No reason to change it yet.
+- False alarms on real videos are still the main error (9-12 of 53 real videos labelled Likely fake).
+- `GenD_DINOv3_L` could not run: its base model [facebook/dinov3-vitl16-pretrain-lvd1689m](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m)
+  is gated by Meta. To run it: request access on that page, wait for approval, then `hf auth login` and rerun the command above.
+
+**Limits**
+- One small dataset of short stock clips, not people talking to the camera like in a scam video.
+- Only 3-6 frames per video, so scores are noisy.
+- Times vary by about ±0.4 s between runs on the same machine (CLIP took 0.97 s per video in an earlier run).
+- SDFVD has no license stated: internal testing only.

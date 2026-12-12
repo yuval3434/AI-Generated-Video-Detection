@@ -123,7 +123,7 @@ Add a line to `DETECTORS` in `scripts/evaluate.py`, then run `python scripts/eva
 
 ### Results
 
-TODO (Doran): add a table of results per detector after the first real run.
+See [docs/results.md](docs/results.md). The raw CSV and PNG files in `results/` are not in git.
 
 ## Tests
 
@@ -149,7 +149,7 @@ the dummy detector output format, and the evaluation metrics on a fake CSV.
 | `scripts/compare_aggregation.py` | Compares mean / median / trimmed mean / max of the per-frame scores from an evaluation CSV |
 | `scripts/prepare_sdfvd.py` | Copies the SDFVD download into `data/real` and `data/fake` |
 | `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |
-| `results/` | Evaluation output (CSV and PNG) |
+| `results/` | Evaluation output (CSV and PNG), not in git. Summary in [docs/results.md](docs/results.md) |
 | `model/` | Model training. TODO (model team) |
 | `notebooks/` | Experiments |
 | `docs/` | Course submissions: proposal, review, requirements, project analysis |
