@@ -8,8 +8,8 @@ import streamlit as st
 from utils.video import video_duration
 
 # --- Detector: change this one line to switch models ---
-from detectors.dummy_detector import DummyDetector; DETECTOR = DummyDetector
-# from detectors.gend_detector import GenDDetector; DETECTOR = GenDDetector
+# from detectors.dummy_detector import DummyDetector; DETECTOR = DummyDetector
+from detectors.gend_detector import GenDDetector; DETECTOR = GenDDetector
 
 REAL_BELOW = 0.4  # prob < REAL_BELOW  -> Likely real
 FAKE_ABOVE = 0.6  # prob > FAKE_ABOVE  -> Likely fake
