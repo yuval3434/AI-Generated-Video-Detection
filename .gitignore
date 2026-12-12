@@ -31,3 +31,6 @@ data/fake/*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local test videos
+test_videos/
