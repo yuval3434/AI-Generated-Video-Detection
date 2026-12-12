@@ -1,9 +1,7 @@
-# Web server
-fastapi
-uvicorn
-python-multipart
+# Config (config.yaml)
+pyyaml
 
-# Video and images (OpenCV 4.x ships the face detector files we use)
+# Video and images
 opencv-python>=4.8,<5
 numpy
 pillow
@@ -23,10 +21,6 @@ timm  # only needed for the yermandy/GenD_PE_L alternative
 # Evaluation (scripts/evaluate.py)
 scikit-learn
 matplotlib
-
-# Tests
-pytest
-httpx
 
 # Dashboard
 streamlit

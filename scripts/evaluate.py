@@ -7,6 +7,7 @@ Usage (from the repository root):
 import argparse
 import csv
 import importlib
+import json
 import sys
 from datetime import date
 from pathlib import Path
@@ -15,6 +16,7 @@ import matplotlib
 
 matplotlib.use("Agg")  # save to file, no window
 import matplotlib.pyplot as plt
+import yaml
 from sklearn.metrics import accuracy_score, roc_auc_score
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,12 +24,25 @@ sys.path.insert(0, str(ROOT))
 
 # Detector name -> "module:ClassName". Add new detectors here.
 DETECTORS = {
-    # TODO: after merge, switch "dummy" to Liam's detectors.dummy_detector
-    "dummy": "detectors.dummy:DummyDetector",
-    "gend": "detectors.gend_detector:GenDDetector",  # needs utils/video.py (not on main yet)
+    "dummy": "detectors.dummy_detector:DummyDetector",
+    "gend": "detectors.gend_detector:GenDDetector",
 }
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
-THRESHOLD = 0.5
+
+# Thresholds are shared with the dashboard (app.py) through config.yaml
+_THRESHOLDS = yaml.safe_load((ROOT / "config.yaml").read_text())["thresholds"]
+THRESHOLD = _THRESHOLDS["binary"]
+REAL_BELOW = _THRESHOLDS["real_below"]
+FAKE_ABOVE = _THRESHOLDS["fake_above"]
+
+
+def dashboard_label(prob):
+    """Same rule as verdict() in app.py: 0 = Likely real, 1 = Likely fake, None = Uncertain."""
+    if prob < REAL_BELOW:
+        return 0
+    if prob > FAKE_ABOVE:
+        return 1
+    return None
 
 
 def load_detector(name):
@@ -53,6 +68,7 @@ def save_histogram(rows, path, title):
     plt.hist(real, bins=bins, alpha=0.6, label=f"real (n={len(real)})")
     plt.hist(fake, bins=bins, alpha=0.6, label=f"fake (n={len(fake)})")
     plt.axvline(THRESHOLD, color="gray", linestyle="--", label=f"threshold {THRESHOLD}")
+    plt.axvspan(REAL_BELOW, FAKE_ABOVE, color="gray", alpha=0.12, label=f"dashboard Uncertain {REAL_BELOW}-{FAKE_ABOVE}")
     plt.xlabel("fake probability")
     plt.ylabel("videos")
     plt.title(title)
@@ -84,6 +100,7 @@ def main():
             "frames_checked": result["frames_checked"],
             "frames_with_face": result["frames_with_face"],
             "time_sec": round(result["time_sec"], 3),
+            "per_frame": json.dumps([round(p, 4) for p in result["per_frame"]]),  # for compare_aggregation.py
         })
         prob = "no face" if result["prob"] is None else f"{result['prob']:.3f}"
         print(f"[{i}/{len(videos)}] {rows[-1]['file']}: {prob}")
@@ -115,6 +132,17 @@ def main():
     if scored:
         preds = [int(p >= THRESHOLD) for p in probs]
         print(f"Accuracy @ {THRESHOLD}:    {accuracy_score(labels, preds):.3f}")
+
+        # Dashboard labels: accuracy only over videos it decides on; Uncertain is counted separately
+        decided = [(y, dashboard_label(p)) for y, p in zip(labels, probs) if dashboard_label(p) is not None]
+        uncertain = [y for y, p in zip(labels, probs) if dashboard_label(p) is None]
+        band = f"{REAL_BELOW}/{FAKE_ABOVE}"
+        if decided:
+            acc = accuracy_score([y for y, _ in decided], [d for _, d in decided])
+            print(f"Accuracy @ {band}:  {acc:.3f} on {len(decided)} decided videos")
+        else:
+            print(f"Accuracy @ {band}:  n/a (every video is Uncertain)")
+        print(f"Uncertain:         {len(uncertain)} of {len(scored)} ({uncertain.count(0)} real, {uncertain.count(1)} fake)")
     print(f"No face found:     {no_face} of {len(rows)}")
     print(f"Avg time / video:  {sum(r['time_sec'] for r in rows) / len(rows):.2f} s")
     print(f"Saved:             {csv_path}\n                   {png_path}")

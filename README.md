@@ -55,37 +55,18 @@ pip install -r requirements.txt
 
 On macOS or Linux, use `source venv/bin/activate` instead of `venv\Scripts\activate`.
 
-## Run the dashboard (MVP)
+## Run the dashboard
 
 From the repository root:
 
-```bash
-uvicorn backend.app:app --reload
+```bat
+streamlit run app.py
 ```
 
-Open http://127.0.0.1:8000 and drag a short video into the page.
+Upload a short video (up to 60 seconds) and press **Analyze**.
 
-- The first run downloads the pretrained model from Hugging Face (about 350 MB). After that it is cached.
-- The terminal prints `Detector ready: ... on cuda` when the GPU is used, or `on cpu` when it is not.
-- Uploaded videos are deleted right after the analysis.
-
-### How the MVP works
-
-1. Sample 16 frames spread evenly over the video.
-2. Find the largest face in each frame (OpenCV face detector) and crop it.
-3. Run a pretrained deepfake image model on each face crop. The default model is [prithivMLmods/Deep-Fake-Detector-v2-Model](https://huggingface.co/prithivMLmods/Deep-Fake-Detector-v2-Model).
-4. The video score is the average fake probability of all face crops (0 = real, 1 = fake).
-5. Label: below 0.4 "Likely real", 0.4 to 0.7 "Uncertain", 0.7 and above "Likely fake".
-
-To try another Hugging Face model, set `MODEL_NAME` before starting the server:
-
-```bash
-MODEL_NAME=some-user/some-model uvicorn backend.app:app      # on Windows: set MODEL_NAME=... first
-```
-
-The pretrained model is a starting point only. It was not trained by us and has not been tested on FaceForensics++ or Celeb-DF yet.
-
-TODO (dashboard team): switch the dashboard to the shared `detectors/` interface when GenD is ready.
+- The first run downloads the GenD weights from Hugging Face (about 3 GB). After that they are cached.
+- To switch detectors, change the one `DETECTOR = ...` line at the top of `app.py`.
 
 ## Face model (GenD)
 
@@ -106,6 +87,7 @@ TODO (model team): add results, the model choice (`GenD_CLIP_L_14` or `GenD_PE_L
 The evaluation runs a detector on a fixed test set of real and fake videos and reports how well it does.
 
 1. Put the test videos in `data/real/` and `data/fake/`. See [data/README.md](data/README.md) for where to get them. The videos are not in git.
+   The quickest start is SDFVD (no account needed): `hf download Hemgg/SDFVD-video-dataset --repo-type dataset --local-dir data/sdfvd`, then `python scripts/prepare_sdfvd.py`.
 2. Run from the repository root:
 
 ```bat
@@ -114,17 +96,24 @@ python scripts/evaluate.py --detector gend
 ```
 
 `dummy` returns random values. Use it to check that everything works. Its AUROC should be around 0.5.
-`gend` needs `utils/video.py` (the shared frame sampler), which is not merged yet.
 
 Output:
 
-- `results/<detector>_<date>.csv` - one row per video: file, label (0 = real, 1 = fake), prob, frames, time
+- `results/<detector>_<date>.csv` - one row per video: file, label (0 = real, 1 = fake), prob, frames, time, and `per_frame` (JSON list of the per-frame scores)
 - `results/<detector>_<date>.png` - histogram of the fake probability for real and fake videos
-- Printed summary: AUROC, accuracy at threshold 0.5, number of videos with no face found, average time per video
+- Printed summary: AUROC, accuracy at 0.5, accuracy with the dashboard labels (below 0.4 real, above 0.6 fake; videos in between are counted as Uncertain, not as errors), number of videos with no face found, average time per video
+
+The thresholds live in `config.yaml` and are shared by the dashboard and the evaluation. Change them there only.
 
 Videos where no face was found have an empty `prob`. They are counted separately and left out of AUROC and accuracy.
 
 Options: `--data <folder>` to use another test set, `--out <folder>` to save results somewhere else.
+
+To compare ways of turning per-frame scores into one video score (mean, median, trimmed mean, max) without rerunning the model:
+
+```bat
+python scripts/compare_aggregation.py results\gend_<date>.csv
+```
 
 ### Adding a detector
 
@@ -136,28 +125,21 @@ Add a line to `DETECTORS` in `scripts/evaluate.py`, then run `python scripts/eva
 
 TODO (Doran): add a table of results per detector after the first real run.
 
-## Tests
-
-```bash
-pytest
-```
-
-The tests use a dummy detector, so they run without downloading the model.
-
 ## Project structure
 
 | Path | Content |
 | --- | --- |
+| `app.py` | Streamlit dashboard |
+| `config.yaml` | Shared settings: the real / uncertain / fake thresholds |
 | `detectors/base.py` | Shared `Detector` interface (agreed by the team, do not change) |
 | `detectors/gend_detector.py` | GenD face detector. `gend_lib/` holds the GenD inference code (MIT) |
-| `detectors/dummy.py` | Random detector, for testing the evaluation. TODO: replace with Liam's `dummy_detector.py` |
+| `detectors/dummy_detector.py` | Random detector, for testing the dashboard and the evaluation |
 | `scripts/evaluate.py` | Runs a detector on the test set and saves the results |
 | `scripts/test_gend.py` | Runs GenD on one video |
+| `scripts/compare_aggregation.py` | Compares mean / median / trimmed mean / max of the per-frame scores from an evaluation CSV |
+| `scripts/prepare_sdfvd.py` | Copies the SDFVD download into `data/real` and `data/fake` |
 | `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |
 | `results/` | Evaluation output (CSV and PNG) |
-| `backend/` | API server: video reading, face cropping, detector |
-| `frontend/` | Drag-and-drop dashboard (served by the backend) |
-| `tests/` | Automated tests |
 | `model/` | Model training. TODO (model team) |
 | `notebooks/` | Experiments |
 | `docs/` | Course submissions: proposal, review, requirements, project analysis |
