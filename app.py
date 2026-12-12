@@ -1,8 +1,11 @@
 """Streamlit dashboard: upload a video and check whether it is likely a deepfake."""
 
 import os
+import subprocess
 import tempfile
+from pathlib import Path
 
+import imageio_ffmpeg
 import streamlit as st
 
 from utils.video import video_duration
@@ -15,11 +18,49 @@ REAL_BELOW = 0.4  # prob < REAL_BELOW  -> Likely real
 FAKE_ABOVE = 0.6  # prob > FAKE_ABOVE  -> Likely fake
 MAX_SECONDS = 60
 FILE_TYPES = ["mp4", "mov", "webm"]
+FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()  # bundled ffmpeg, no system install needed
 
 
 @st.cache_resource
 def load_detector():
     return DETECTOR()
+
+
+def is_browser_playable(path: str) -> bool:
+    """True for H.264 in an .mp4 file, which every browser can play."""
+    try:
+        info = subprocess.run([FFMPEG, "-hide_banner", "-i", path], capture_output=True, text=True, timeout=30).stderr
+    except (subprocess.SubprocessError, OSError):
+        return False
+    return path.lower().endswith(".mp4") and "Video: h264" in info
+
+
+@st.cache_data(max_entries=3, show_spinner="Preparing preview...")
+def h264_preview(file_id: str, _path: str) -> bytes | None:
+    """Convert a copy of the video to H.264 mp4 for the preview. None if conversion fails."""
+    fd, out = tempfile.mkstemp(suffix=".mp4")
+    os.close(fd)
+    try:
+        subprocess.run(
+            [FFMPEG, "-y", "-loglevel", "error", "-i", _path, "-c:v", "libx264", "-preset", "veryfast",
+             "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+             "-c:a", "aac", "-movflags", "+faststart", out],
+            check=True, capture_output=True, timeout=120,
+        )
+        return Path(out).read_bytes()
+    except (subprocess.SubprocessError, OSError):
+        return None
+    finally:
+        os.remove(out)
+
+
+def show_preview(upload, path: str) -> None:
+    if is_browser_playable(path):
+        st.video(upload)
+    elif (data := h264_preview(upload.file_id, path)) is not None:
+        st.video(data)
+    else:
+        st.caption("Preview not available.")
 
 
 def verdict(prob: float) -> tuple[str, str]:
@@ -98,8 +139,7 @@ def main() -> None:
         path = tmp.name
 
     try:
-        st.video(upload)
-        st.caption("If the preview doesn't play in your browser (e.g. iPhone .mov), analysis still works.")
+        show_preview(upload, path)
 
         try:
             duration = video_duration(path)
