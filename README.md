@@ -21,26 +21,106 @@ The tool combines three checks:
 - Content check: speech to text, then look for scam signs
 - One risk score with a short explanation
 
-## Repository structure
+## Setup (Windows)
 
-| Folder | Content |
-| --- | --- |
-| `data/` | Scripts to download and prepare the dataset (videos are not stored in git) |
-| `model/` | Model training and evaluation |
-| `backend/` | API server |
-| `frontend/` | Upload page |
-| `notebooks/` | Experiments |
-| `docs/` | Course submissions: proposal, review, requirements, project analysis |
+You need Python 3.10 to 3.12 and Git. A PC with an NVIDIA GPU is recommended, but not required.
 
-## Setup
-
-```bash
+```bat
 git clone https://github.com/yuval3434/AI-Generated-Video-Detection.git
 cd AI-Generated-Video-Detection
 python -m venv venv
-source venv/bin/activate      # on Windows: venv\Scripts\activate
+venv\Scripts\activate
+```
+
+**1. PyTorch with CUDA (NVIDIA GPU only).** Install it before the rest, or pip installs the CPU version.
+Pick your setup on https://pytorch.org/get-started/locally/ (Windows, Pip, Python, your CUDA version) and run the command it shows. It looks like this:
+
+```bat
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+```
+
+Check that the GPU is found (should print `True`):
+
+```bat
+python -c "import torch; print(torch.cuda.is_available())"
+```
+
+No NVIDIA GPU? Skip this step. The CPU version is installed in step 2. It works, but it is slower.
+
+**2. Everything else:**
+
+```bat
 pip install -r requirements.txt
 ```
+
+On macOS or Linux, use `source venv/bin/activate` instead of `venv\Scripts\activate`.
+
+## Run the dashboard
+
+TODO (dashboard team): add the command and the steps here when the dashboard branch is merged.
+For example: `uvicorn backend.app:app --reload`, then open http://127.0.0.1:8000.
+
+## Face model (GenD)
+
+TODO (model team): describe the model, where the weights come from, and how to download them.
+Add the detector as `detectors/gend.py` (a class that follows `detectors/base.py`) and register it in `DETECTORS` in `scripts/evaluate.py`.
+
+## Run the evaluation
+
+The evaluation runs a detector on a fixed test set of real and fake videos and reports how well it does.
+
+1. Put the test videos in `data/real/` and `data/fake/`. See [data/README.md](data/README.md) for where to get them. The videos are not in git.
+2. Run from the repository root:
+
+```bat
+python scripts/evaluate.py --detector dummy
+```
+
+`dummy` returns random values. Use it to check that everything works. Its AUROC should be around 0.5.
+
+Output:
+
+- `results/<detector>_<date>.csv` - one row per video: file, label (0 = real, 1 = fake), prob, frames, time
+- `results/<detector>_<date>.png` - histogram of the fake probability for real and fake videos
+- Printed summary: AUROC, accuracy at threshold 0.5, number of videos with no face found, average time per video
+
+Videos where no face was found have an empty `prob`. They are counted separately and left out of AUROC and accuracy.
+
+Options: `--data <folder>` to use another test set, `--out <folder>` to save results somewhere else.
+
+### Adding a detector
+
+Every detector follows the shared interface in `detectors/base.py`:
+
+```python
+class Detector:
+    def predict(self, video_path: str) -> dict:
+        # returns {"prob": float 0-1 (1 = fake) or None if no face found,
+        #          "frames_checked": int, "frames_with_face": int,
+        #          "per_frame": list[float], "time_sec": float}
+```
+
+Add a line to `DETECTORS` in `scripts/evaluate.py`, for example `"gend": "detectors.gend:GenDDetector"`, then run `python scripts/evaluate.py --detector gend`.
+
+### Results
+
+TODO (Doran): add a table of results per detector after the first real run.
+
+## Project structure
+
+| Path | Content |
+| --- | --- |
+| `detectors/base.py` | Shared `Detector` interface (agreed by the team, do not change) |
+| `detectors/dummy.py` | Random detector, for testing the evaluation |
+| `detectors/gend.py` | TODO (model team): GenD face detector |
+| `scripts/evaluate.py` | Runs a detector on the test set and saves the results |
+| `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |
+| `results/` | Evaluation output (CSV and PNG) |
+| `model/` | Model training. TODO (model team) |
+| `backend/` | API server. TODO (dashboard team) |
+| `frontend/` | Upload page. TODO (dashboard team) |
+| `notebooks/` | Experiments |
+| `docs/` | Course submissions: proposal, review, requirements, project analysis |
 
 ## Working rules
 
