@@ -16,7 +16,8 @@ transformers==4.56.2  # pinned to the version GenD was released with
 
 # GenD detector (detectors/gend_detector.py)
 huggingface_hub
-onnxruntime-gpu==1.21.0  # RetinaFace face detector (falls back to CPU if CUDA is missing)
+onnxruntime-gpu==1.21.0; sys_platform != "darwin"  # RetinaFace face detector (falls back to CPU if CUDA is missing)
+onnxruntime==1.21.0; sys_platform == "darwin"  # macOS has no onnxruntime-gpu build; CPU version instead
 timm  # only needed for the yermandy/GenD_PE_L alternative
 
 # Tests
