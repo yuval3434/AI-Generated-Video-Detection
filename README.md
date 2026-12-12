@@ -87,6 +87,7 @@ TODO (model team): add results, the model choice (`GenD_CLIP_L_14` or `GenD_PE_L
 The evaluation runs a detector on a fixed test set of real and fake videos and reports how well it does.
 
 1. Put the test videos in `data/real/` and `data/fake/`. See [data/README.md](data/README.md) for where to get them. The videos are not in git.
+   The quickest start is SDFVD (no account needed): `hf download Hemgg/SDFVD-video-dataset --repo-type dataset --local-dir data/sdfvd`, then `python scripts/prepare_sdfvd.py`.
 2. Run from the repository root:
 
 ```bat
@@ -135,6 +136,8 @@ TODO (Doran): add a table of results per detector after the first real run.
 | `detectors/dummy_detector.py` | Random detector, for testing the dashboard and the evaluation |
 | `scripts/evaluate.py` | Runs a detector on the test set and saves the results |
 | `scripts/test_gend.py` | Runs GenD on one video |
+| `scripts/compare_aggregation.py` | Compares mean / median / trimmed mean / max of the per-frame scores from an evaluation CSV |
+| `scripts/prepare_sdfvd.py` | Copies the SDFVD download into `data/real` and `data/fake` |
 | `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |
 | `results/` | Evaluation output (CSV and PNG) |
 | `model/` | Model training. TODO (model team) |
