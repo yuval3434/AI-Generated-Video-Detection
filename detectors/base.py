@@ -1,3 +1,4 @@
+# TEMPORARY - delete when merging; use Yuval's base.py / Liam's dummy_detector.py
 """Shared detector interface. Agreed by the team: do not change it."""
 
 

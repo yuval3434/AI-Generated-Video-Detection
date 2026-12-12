@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 # Detector name -> "module:ClassName". Add new detectors here.
 DETECTORS = {
+    # TODO: after merge, switch "dummy" to Liam's detectors.dummy_detector
     "dummy": "detectors.dummy:DummyDetector",
     # TODO (model team): "gend": "detectors.gend:GenDDetector",
 }
