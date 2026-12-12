@@ -22,7 +22,7 @@ Each team member gets the files from the original source and puts them in these 
 
 | Source | Status | Real | Fake | How to get it | License / terms |
 | --- | --- | --- | --- | --- | --- |
-| [SDFVD](https://huggingface.co/datasets/Hemgg/SDFVD-video-dataset) | **In use now** | 53 | 53 | No account needed. See the steps below. | No license stated on the dataset page. Use it for internal testing only, do not share the files or show them in public. |
+| [SDFVD](https://huggingface.co/datasets/Hemgg/SDFVD-video-dataset) | **In use now** | 53 | 53 | No account needed. See the steps below. | [CC BY 4.0](http://creativecommons.org/licenses/by/4.0): free to use, share and show, with credit to the authors (see below). |
 | [DeepSpeak v2](https://huggingface.co/datasets/faridlab/deepspeak_v2) | Waiting for access | 20 | 30 | Hugging Face account, then accept the terms on the dataset page. We download only the files we pick, not the whole dataset (over 40 GB). | Free for research and non-commercial use. Cite the paper: [Barrington et al., arXiv 2408.05366](https://arxiv.org/abs/2408.05366). Do not share the files. |
 | Recorded by us | Planned | 10 | 0 | Each team member records about 3 short clips with a phone or webcam (different light, angle, Hebrew and English). | Our own. Everyone shown in a clip agrees in writing. |
 | [DFDC](https://ai.meta.com/datasets/dfdc/) | Backup | - | - | Kaggle account, accept the competition rules, use the sample of about 400 videos. Only if DeepSpeak access fails. | Read the Kaggle rules before use. |
@@ -34,6 +34,12 @@ but the test set does not depend on them.
 
 53 real clips (Pexels stock footage) and 53 face-swap fakes (made with Remaker AI), 2 to 6 seconds, 720p, about 180 MB.
 Real and fake have the same mix of resolutions, so the format does not give the answer away.
+
+License: the Hugging Face copy states no license, but the official source,
+[SDFVD on Mendeley Data (DOI 10.17632/bcmkfgct2s.1)](https://data.mendeley.com/datasets/bcmkfgct2s), published 23 April 2024,
+is under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0). When we show or report results on it, we credit:
+"SDFVD: Small-scale Deepfake Forgery Video Dataset, Mendeley Data, DOI 10.17632/bcmkfgct2s.1".
+We download the Hugging Face copy because Mendeley blocks scripted downloads; it has the same 53 + 53 videos.
 
 ```bat
 hf download Hemgg/SDFVD-video-dataset --repo-type dataset --local-dir data/sdfvd
@@ -58,4 +64,4 @@ TODO (Doran): change the DeepSpeak numbers to the real counts after we get acces
 ## Notes
 
 - Recordings of other people need their consent, even when they are friends or family.
-- For the dashboard demo, use only our own recordings. Do not show dataset videos in public.
+- For the dashboard demo, use our own recordings or SDFVD (with credit). Do not show other dataset videos in public.
