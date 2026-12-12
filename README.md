@@ -123,7 +123,12 @@ Add a line to `DETECTORS` in `scripts/evaluate.py`, then run `python scripts/eva
 
 ### Results
 
-TODO (Doran): add a table of results per detector after the first real run.
+| Date | Detector | Test set | Videos (real / fake) | AUROC | Accuracy @ 0.5 | Accuracy @ 0.4/0.6 (dashboard) | Uncertain | No face | Avg time / video |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-12 | `gend` (GenD_CLIP_L_14) | SDFVD | 53 / 53 | 0.892 | 0.792 | 0.841 on 88 decided videos | 18 (10 real, 8 fake) | 0 | 2.3 s (Mac M2, CPU) |
+
+Details: `results/gend_2026-12-12.csv` and `.png`. At 0.5, 13 real videos were called fake and 9 fake videos were called real.
+SDFVD clips are short (2 to 6 s) and all fakes come from one face-swap tool, so this is a first check, not a final result.
 
 ## Project structure
 
