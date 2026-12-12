@@ -21,40 +21,41 @@ The tool combines three checks:
 - Content check: speech to text, then look for scam signs
 - One risk score with a short explanation
 
-## Repository structure
+## Setup (Windows)
 
-| Folder | Content |
-| --- | --- |
-| `data/` | Scripts to download and prepare the dataset (videos are not stored in git) |
-| `model/` | Model training and evaluation |
-| `backend/` | API server: video reading, face cropping, detector |
-| `frontend/` | Drag-and-drop dashboard (served by the backend) |
-| `notebooks/` | Experiments |
-| `tests/` | Automated tests |
-| `docs/` | Course submissions: proposal, review, requirements, project analysis |
+You need Python 3.10 to 3.12 and Git. A PC with an NVIDIA GPU is recommended, but not required.
 
-## Setup
-
-```bash
+```bat
 git clone https://github.com/yuval3434/AI-Generated-Video-Detection.git
 cd AI-Generated-Video-Detection
 python -m venv venv
-source venv/bin/activate      # on Windows: venv\Scripts\activate
+venv\Scripts\activate
 ```
 
-On a PC with an NVIDIA GPU, install PyTorch with CUDA first, so the model runs on the GPU:
+**1. PyTorch with CUDA (NVIDIA GPU only).** Install it before the rest, or pip installs the CPU version:
 
-```bash
-pip install torch --index-url https://download.pytorch.org/whl/cu121
+```bat
+pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
 ```
 
-Then install the rest:
+If your GPU driver is older, pick a matching CUDA version on https://pytorch.org/get-started/locally/.
+Check that the GPU is found (should print `True`):
 
-```bash
+```bat
+python -c "import torch; print(torch.cuda.is_available())"
+```
+
+No NVIDIA GPU? Skip this step. The CPU version is installed in step 2. It works, but it is slower.
+
+**2. Everything else:**
+
+```bat
 pip install -r requirements.txt
 ```
 
-## Run the first version (MVP)
+On macOS or Linux, use `source venv/bin/activate` instead of `venv\Scripts\activate`.
+
+## Run the dashboard (MVP)
 
 From the repository root:
 
@@ -84,6 +85,57 @@ MODEL_NAME=some-user/some-model uvicorn backend.app:app      # on Windows: set M
 
 The pretrained model is a starting point only. It was not trained by us and has not been tested on FaceForensics++ or Celeb-DF yet.
 
+TODO (dashboard team): switch the dashboard to the shared `detectors/` interface when GenD is ready.
+
+## Face model (GenD)
+
+`detectors/gend_detector.py` wraps [GenD](https://github.com/yermandy/GenD) (WACV 2026): RetinaFace finds and aligns the face,
+GenD gives the fake probability per frame, and the video score is the mean over frames with a face.
+The weights download from Hugging Face on the first run.
+
+Try it on one video:
+
+```bat
+python scripts/test_gend.py path\to\video.mp4
+```
+
+TODO (model team): add results, the model choice (`GenD_CLIP_L_14` or `GenD_PE_L`) and any fine-tuning here.
+
+## Run the evaluation
+
+The evaluation runs a detector on a fixed test set of real and fake videos and reports how well it does.
+
+1. Put the test videos in `data/real/` and `data/fake/`. See [data/README.md](data/README.md) for where to get them. The videos are not in git.
+2. Run from the repository root:
+
+```bat
+python scripts/evaluate.py --detector dummy
+python scripts/evaluate.py --detector gend
+```
+
+`dummy` returns random values. Use it to check that everything works. Its AUROC should be around 0.5.
+`gend` needs `utils/video.py` (the shared frame sampler), which is not merged yet.
+
+Output:
+
+- `results/<detector>_<date>.csv` - one row per video: file, label (0 = real, 1 = fake), prob, frames, time
+- `results/<detector>_<date>.png` - histogram of the fake probability for real and fake videos
+- Printed summary: AUROC, accuracy at threshold 0.5, number of videos with no face found, average time per video
+
+Videos where no face was found have an empty `prob`. They are counted separately and left out of AUROC and accuracy.
+
+Options: `--data <folder>` to use another test set, `--out <folder>` to save results somewhere else.
+
+### Adding a detector
+
+Every detector is a subclass of `Detector` in `detectors/base.py` and returns a dict from `predict(video_path)`:
+`prob` (0 to 1, 1 = fake, or `None` if no face was found), `frames_checked`, `frames_with_face`, `per_frame`, `time_sec`.
+Add a line to `DETECTORS` in `scripts/evaluate.py`, then run `python scripts/evaluate.py --detector <name>`.
+
+### Results
+
+TODO (Doran): add a table of results per detector after the first real run.
+
 ## Tests
 
 ```bash
@@ -91,6 +143,24 @@ pytest
 ```
 
 The tests use a dummy detector, so they run without downloading the model.
+
+## Project structure
+
+| Path | Content |
+| --- | --- |
+| `detectors/base.py` | Shared `Detector` interface (agreed by the team, do not change) |
+| `detectors/gend_detector.py` | GenD face detector. `gend_lib/` holds the GenD inference code (MIT) |
+| `detectors/dummy.py` | Random detector, for testing the evaluation. TODO: replace with Liam's `dummy_detector.py` |
+| `scripts/evaluate.py` | Runs a detector on the test set and saves the results |
+| `scripts/test_gend.py` | Runs GenD on one video |
+| `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |
+| `results/` | Evaluation output (CSV and PNG) |
+| `backend/` | API server: video reading, face cropping, detector |
+| `frontend/` | Drag-and-drop dashboard (served by the backend) |
+| `tests/` | Automated tests |
+| `model/` | Model training. TODO (model team) |
+| `notebooks/` | Experiments |
+| `docs/` | Course submissions: proposal, review, requirements, project analysis |
 
 ## Working rules
 

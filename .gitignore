@@ -11,6 +11,11 @@ venv/
 # Data and models (too large for git)
 data/raw/
 data/processed/
+data/real/*
+data/fake/*
+!data/real/.gitkeep
+!data/fake/.gitkeep
+
 *.mp4
 *.avi
 *.mov

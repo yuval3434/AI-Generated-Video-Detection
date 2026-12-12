@@ -19,6 +19,10 @@ huggingface_hub
 onnxruntime-gpu==1.21.0  # RetinaFace face detector (falls back to CPU if CUDA is missing)
 timm  # only needed for the yermandy/GenD_PE_L alternative
 
+# Evaluation (scripts/evaluate.py)
+scikit-learn
+matplotlib
+
 # Tests
 pytest
 httpx
