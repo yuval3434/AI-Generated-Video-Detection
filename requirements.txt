@@ -6,3 +6,12 @@ scikit-learn
 fastapi
 uvicorn
 python-multipart
+
+# --- GenD detector (detectors/gend_detector.py) ---
+# On Windows + NVIDIA, install torch with CUDA first:
+#   pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
+transformers==4.56.2
+huggingface_hub
+onnxruntime-gpu==1.21.0  # RetinaFace face detector (falls back to CPU if CUDA is missing)
+pillow
+timm  # only needed for the yermandy/GenD_PE_L alternative
