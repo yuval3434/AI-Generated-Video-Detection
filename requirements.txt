@@ -22,3 +22,6 @@ timm  # only needed for the yermandy/GenD_PE_L alternative
 # Tests
 pytest
 httpx
+
+# Dashboard
+streamlit
