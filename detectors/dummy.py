@@ -1,4 +1,4 @@
-# TEMPORARY - delete when merging; use Yuval's base.py / Liam's dummy_detector.py
+# TEMPORARY - delete when merging; use Liam's dummy_detector.py
 """Dummy detector that returns random values. Used to test the evaluation script."""
 
 import random

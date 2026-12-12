@@ -32,13 +32,13 @@ python -m venv venv
 venv\Scripts\activate
 ```
 
-**1. PyTorch with CUDA (NVIDIA GPU only).** Install it before the rest, or pip installs the CPU version.
-Pick your setup on https://pytorch.org/get-started/locally/ (Windows, Pip, Python, your CUDA version) and run the command it shows. It looks like this:
+**1. PyTorch with CUDA (NVIDIA GPU only).** Install it before the rest, or pip installs the CPU version:
 
 ```bat
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
 ```
 
+If your GPU driver is older, pick a matching CUDA version on https://pytorch.org/get-started/locally/.
 Check that the GPU is found (should print `True`):
 
 ```bat
@@ -55,15 +55,51 @@ pip install -r requirements.txt
 
 On macOS or Linux, use `source venv/bin/activate` instead of `venv\Scripts\activate`.
 
-## Run the dashboard
+## Run the dashboard (MVP)
 
-TODO (dashboard team): add the command and the steps here when the dashboard branch is merged.
-For example: `uvicorn backend.app:app --reload`, then open http://127.0.0.1:8000.
+From the repository root:
+
+```bash
+uvicorn backend.app:app --reload
+```
+
+Open http://127.0.0.1:8000 and drag a short video into the page.
+
+- The first run downloads the pretrained model from Hugging Face (about 350 MB). After that it is cached.
+- The terminal prints `Detector ready: ... on cuda` when the GPU is used, or `on cpu` when it is not.
+- Uploaded videos are deleted right after the analysis.
+
+### How the MVP works
+
+1. Sample 16 frames spread evenly over the video.
+2. Find the largest face in each frame (OpenCV face detector) and crop it.
+3. Run a pretrained deepfake image model on each face crop. The default model is [prithivMLmods/Deep-Fake-Detector-v2-Model](https://huggingface.co/prithivMLmods/Deep-Fake-Detector-v2-Model).
+4. The video score is the average fake probability of all face crops (0 = real, 1 = fake).
+5. Label: below 0.4 "Likely real", 0.4 to 0.7 "Uncertain", 0.7 and above "Likely fake".
+
+To try another Hugging Face model, set `MODEL_NAME` before starting the server:
+
+```bash
+MODEL_NAME=some-user/some-model uvicorn backend.app:app      # on Windows: set MODEL_NAME=... first
+```
+
+The pretrained model is a starting point only. It was not trained by us and has not been tested on FaceForensics++ or Celeb-DF yet.
+
+TODO (dashboard team): switch the dashboard to the shared `detectors/` interface when GenD is ready.
 
 ## Face model (GenD)
 
-TODO (model team): describe the model, where the weights come from, and how to download them.
-Add the detector as `detectors/gend.py` (a class that follows `detectors/base.py`) and register it in `DETECTORS` in `scripts/evaluate.py`.
+`detectors/gend_detector.py` wraps [GenD](https://github.com/yermandy/GenD) (WACV 2026): RetinaFace finds and aligns the face,
+GenD gives the fake probability per frame, and the video score is the mean over frames with a face.
+The weights download from Hugging Face on the first run.
+
+Try it on one video:
+
+```bat
+python scripts/test_gend.py path\to\video.mp4
+```
+
+TODO (model team): add results, the model choice (`GenD_CLIP_L_14` or `GenD_PE_L`) and any fine-tuning here.
 
 ## Run the evaluation
 
@@ -74,9 +110,11 @@ The evaluation runs a detector on a fixed test set of real and fake videos and r
 
 ```bat
 python scripts/evaluate.py --detector dummy
+python scripts/evaluate.py --detector gend
 ```
 
 `dummy` returns random values. Use it to check that everything works. Its AUROC should be around 0.5.
+`gend` needs `utils/video.py` (the shared frame sampler), which is not merged yet.
 
 Output:
 
@@ -90,35 +128,37 @@ Options: `--data <folder>` to use another test set, `--out <folder>` to save res
 
 ### Adding a detector
 
-Every detector follows the shared interface in `detectors/base.py`:
-
-```python
-class Detector:
-    def predict(self, video_path: str) -> dict:
-        # returns {"prob": float 0-1 (1 = fake) or None if no face found,
-        #          "frames_checked": int, "frames_with_face": int,
-        #          "per_frame": list[float], "time_sec": float}
-```
-
-Add a line to `DETECTORS` in `scripts/evaluate.py`, for example `"gend": "detectors.gend:GenDDetector"`, then run `python scripts/evaluate.py --detector gend`.
+Every detector is a subclass of `Detector` in `detectors/base.py` and returns a dict from `predict(video_path)`:
+`prob` (0 to 1, 1 = fake, or `None` if no face was found), `frames_checked`, `frames_with_face`, `per_frame`, `time_sec`.
+Add a line to `DETECTORS` in `scripts/evaluate.py`, then run `python scripts/evaluate.py --detector <name>`.
 
 ### Results
 
 TODO (Doran): add a table of results per detector after the first real run.
+
+## Tests
+
+```bash
+pytest
+```
+
+The tests use a dummy detector, so they run without downloading the model.
 
 ## Project structure
 
 | Path | Content |
 | --- | --- |
 | `detectors/base.py` | Shared `Detector` interface (agreed by the team, do not change) |
-| `detectors/dummy.py` | Random detector, for testing the evaluation |
-| `detectors/gend.py` | TODO (model team): GenD face detector |
+| `detectors/gend_detector.py` | GenD face detector. `gend_lib/` holds the GenD inference code (MIT) |
+| `detectors/dummy.py` | Random detector, for testing the evaluation. TODO: replace with Liam's `dummy_detector.py` |
 | `scripts/evaluate.py` | Runs a detector on the test set and saves the results |
+| `scripts/test_gend.py` | Runs GenD on one video |
 | `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |
 | `results/` | Evaluation output (CSV and PNG) |
+| `backend/` | API server: video reading, face cropping, detector |
+| `frontend/` | Drag-and-drop dashboard (served by the backend) |
+| `tests/` | Automated tests |
 | `model/` | Model training. TODO (model team) |
-| `backend/` | API server. TODO (dashboard team) |
-| `frontend/` | Upload page. TODO (dashboard team) |
 | `notebooks/` | Experiments |
 | `docs/` | Course submissions: proposal, review, requirements, project analysis |
 

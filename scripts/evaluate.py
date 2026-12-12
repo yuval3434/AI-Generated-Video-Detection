@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 DETECTORS = {
     # TODO: after merge, switch "dummy" to Liam's detectors.dummy_detector
     "dummy": "detectors.dummy:DummyDetector",
-    # TODO (model team): "gend": "detectors.gend:GenDDetector",
+    "gend": "detectors.gend_detector:GenDDetector",  # needs utils/video.py (not on main yet)
 }
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
 THRESHOLD = 0.5
