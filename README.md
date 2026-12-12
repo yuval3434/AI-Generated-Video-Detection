@@ -55,35 +55,18 @@ pip install -r requirements.txt
 
 On macOS or Linux, use `source venv/bin/activate` instead of `venv\Scripts\activate`.
 
-## Run the dashboard (MVP)
+## Run the dashboard
 
 From the repository root:
 
-```bash
-uvicorn backend.app:app --reload
+```bat
+streamlit run app.py
 ```
 
-Open http://127.0.0.1:8000 and drag a short video into the page.
+Upload a short video (up to 60 seconds) and press **Analyze**.
 
-- The first run downloads the pretrained model from Hugging Face (about 350 MB). After that it is cached.
-- The terminal prints `Detector ready: ... on cuda` when the GPU is used, or `on cpu` when it is not.
-- Uploaded videos are deleted right after the analysis.
-
-### How the MVP works
-
-1. Sample 16 frames spread evenly over the video.
-2. Find the largest face in each frame (OpenCV face detector) and crop it.
-3. Run a pretrained deepfake image model on each face crop. The default model is [prithivMLmods/Deep-Fake-Detector-v2-Model](https://huggingface.co/prithivMLmods/Deep-Fake-Detector-v2-Model).
-4. The video score is the average fake probability of all face crops (0 = real, 1 = fake).
-5. Label: below 0.4 "Likely real", 0.4 to 0.7 "Uncertain", 0.7 and above "Likely fake".
-
-To try another Hugging Face model, set `MODEL_NAME` before starting the server:
-
-```bash
-MODEL_NAME=some-user/some-model uvicorn backend.app:app      # on Windows: set MODEL_NAME=... first
-```
-
-The pretrained model is a starting point only. It was not trained by us and has not been tested on FaceForensics++ or Celeb-DF yet.
+- The first run downloads the GenD weights from Hugging Face (about 3 GB). After that they are cached.
+- To switch detectors, change the one `DETECTOR = ...` line at the top of `app.py`.
 
 ## Face model (GenD)
 
@@ -133,18 +116,11 @@ Add a line to `DETECTORS` in `scripts/evaluate.py`, then run `python scripts/eva
 
 TODO (Doran): add a table of results per detector after the first real run.
 
-## Tests
-
-```bash
-pytest
-```
-
-The tests use a dummy detector, so they run without downloading the model.
-
 ## Project structure
 
 | Path | Content |
 | --- | --- |
+| `app.py` | Streamlit dashboard |
 | `detectors/base.py` | Shared `Detector` interface (agreed by the team, do not change) |
 | `detectors/gend_detector.py` | GenD face detector. `gend_lib/` holds the GenD inference code (MIT) |
 | `detectors/dummy_detector.py` | Random detector, for testing the dashboard and the evaluation |
@@ -152,9 +128,6 @@ The tests use a dummy detector, so they run without downloading the model.
 | `scripts/test_gend.py` | Runs GenD on one video |
 | `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |
 | `results/` | Evaluation output (CSV and PNG) |
-| `backend/` | API server: video reading, face cropping, detector |
-| `frontend/` | Drag-and-drop dashboard (served by the backend) |
-| `tests/` | Automated tests |
 | `model/` | Model training. TODO (model team) |
 | `notebooks/` | Experiments |
 | `docs/` | Course submissions: proposal, review, requirements, project analysis |
