@@ -1,17 +1,24 @@
-torch
-torchvision
-opencv-python
-numpy
-scikit-learn
+# Web server
 fastapi
 uvicorn
 python-multipart
 
-# --- GenD detector (detectors/gend_detector.py) ---
-# On Windows + NVIDIA, install torch with CUDA first:
+# Video and images (OpenCV 4.x ships the face detector files we use)
+opencv-python>=4.8,<5
+numpy
+pillow
+
+# Model
+# On a PC with an NVIDIA GPU, install torch with CUDA first (see README), e.g.:
 #   pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
-transformers==4.56.2
+torch
+transformers==4.56.2  # pinned to the version GenD was released with
+
+# GenD detector (detectors/gend_detector.py)
 huggingface_hub
 onnxruntime-gpu==1.21.0  # RetinaFace face detector (falls back to CPU if CUDA is missing)
-pillow
 timm  # only needed for the yermandy/GenD_PE_L alternative
+
+# Tests
+pytest
+httpx

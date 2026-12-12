@@ -27,9 +27,10 @@ The tool combines three checks:
 | --- | --- |
 | `data/` | Scripts to download and prepare the dataset (videos are not stored in git) |
 | `model/` | Model training and evaluation |
-| `backend/` | API server |
-| `frontend/` | Upload page |
+| `backend/` | API server: video reading, face cropping, detector |
+| `frontend/` | Drag-and-drop dashboard (served by the backend) |
 | `notebooks/` | Experiments |
+| `tests/` | Automated tests |
 | `docs/` | Course submissions: proposal, review, requirements, project analysis |
 
 ## Setup
@@ -39,8 +40,57 @@ git clone https://github.com/yuval3434/AI-Generated-Video-Detection.git
 cd AI-Generated-Video-Detection
 python -m venv venv
 source venv/bin/activate      # on Windows: venv\Scripts\activate
+```
+
+On a PC with an NVIDIA GPU, install PyTorch with CUDA first, so the model runs on the GPU:
+
+```bash
+pip install torch --index-url https://download.pytorch.org/whl/cu121
+```
+
+Then install the rest:
+
+```bash
 pip install -r requirements.txt
 ```
+
+## Run the first version (MVP)
+
+From the repository root:
+
+```bash
+uvicorn backend.app:app --reload
+```
+
+Open http://127.0.0.1:8000 and drag a short video into the page.
+
+- The first run downloads the pretrained model from Hugging Face (about 350 MB). After that it is cached.
+- The terminal prints `Detector ready: ... on cuda` when the GPU is used, or `on cpu` when it is not.
+- Uploaded videos are deleted right after the analysis.
+
+### How the MVP works
+
+1. Sample 16 frames spread evenly over the video.
+2. Find the largest face in each frame (OpenCV face detector) and crop it.
+3. Run a pretrained deepfake image model on each face crop. The default model is [prithivMLmods/Deep-Fake-Detector-v2-Model](https://huggingface.co/prithivMLmods/Deep-Fake-Detector-v2-Model).
+4. The video score is the average fake probability of all face crops (0 = real, 1 = fake).
+5. Label: below 0.4 "Likely real", 0.4 to 0.7 "Uncertain", 0.7 and above "Likely fake".
+
+To try another Hugging Face model, set `MODEL_NAME` before starting the server:
+
+```bash
+MODEL_NAME=some-user/some-model uvicorn backend.app:app      # on Windows: set MODEL_NAME=... first
+```
+
+The pretrained model is a starting point only. It was not trained by us and has not been tested on FaceForensics++ or Celeb-DF yet.
+
+## Tests
+
+```bash
+pytest
+```
+
+The tests use a dummy detector, so they run without downloading the model.
 
 ## Working rules
 
