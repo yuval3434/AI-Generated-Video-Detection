@@ -123,12 +123,16 @@ Add a line to `DETECTORS` in `scripts/evaluate.py`, then run `python scripts/eva
 
 ### Results
 
-| Date | Detector | Test set | Videos (real / fake) | AUROC | Accuracy @ 0.5 | Accuracy @ 0.4/0.6 (dashboard) | Uncertain | No face | Avg time / video |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-12 | `gend` (GenD_CLIP_L_14) | SDFVD | 53 / 53 | 0.892 | 0.792 | 0.841 on 88 decided videos | 18 (10 real, 8 fake) | 0 | 2.3 s (Mac M2, CPU) |
+See [docs/results.md](docs/results.md). The raw CSV and PNG files in `results/` are not in git.
 
-Details: `results/gend_2026-12-12.csv` and `.png`. At 0.5, 13 real videos were called fake and 9 fake videos were called real.
-SDFVD clips are short (2 to 6 s) and all fakes come from one face-swap tool, so this is a first check, not a final result.
+## Tests
+
+```bat
+pytest
+```
+
+Small tests that run in a few seconds without downloading a model: `sample_frames` on a tiny generated video,
+the dummy detector output format, and the evaluation metrics on a fake CSV.
 
 ## Project structure
 
@@ -136,6 +140,7 @@ SDFVD clips are short (2 to 6 s) and all fakes come from one face-swap tool, so 
 | --- | --- |
 | `app.py` | Streamlit dashboard |
 | `config.yaml` | Shared settings: the real / uncertain / fake thresholds |
+| `tests/` | Automated tests (`pytest`) |
 | `detectors/base.py` | Shared `Detector` interface (agreed by the team, do not change) |
 | `detectors/gend_detector.py` | GenD face detector. `gend_lib/` holds the GenD inference code (MIT) |
 | `detectors/dummy_detector.py` | Random detector, for testing the dashboard and the evaluation |
@@ -144,7 +149,7 @@ SDFVD clips are short (2 to 6 s) and all fakes come from one face-swap tool, so 
 | `scripts/compare_aggregation.py` | Compares mean / median / trimmed mean / max of the per-frame scores from an evaluation CSV |
 | `scripts/prepare_sdfvd.py` | Copies the SDFVD download into `data/real` and `data/fake` |
 | `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |
-| `results/` | Evaluation output (CSV and PNG) |
+| `results/` | Evaluation output (CSV and PNG), not in git. Summary in [docs/results.md](docs/results.md) |
 | `model/` | Model training. TODO (model team) |
 | `notebooks/` | Experiments |
 | `docs/` | Course submissions: proposal, review, requirements, project analysis |
