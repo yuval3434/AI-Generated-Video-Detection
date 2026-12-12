@@ -98,13 +98,19 @@ python scripts/evaluate.py --detector gend
 
 Output:
 
-- `results/<detector>_<date>.csv` - one row per video: file, label (0 = real, 1 = fake), prob, frames, time
+- `results/<detector>_<date>.csv` - one row per video: file, label (0 = real, 1 = fake), prob, frames, time, and `per_frame` (JSON list of the per-frame scores)
 - `results/<detector>_<date>.png` - histogram of the fake probability for real and fake videos
 - Printed summary: AUROC, accuracy at threshold 0.5, number of videos with no face found, average time per video
 
 Videos where no face was found have an empty `prob`. They are counted separately and left out of AUROC and accuracy.
 
 Options: `--data <folder>` to use another test set, `--out <folder>` to save results somewhere else.
+
+To compare ways of turning per-frame scores into one video score (mean, median, trimmed mean, max) without rerunning the model:
+
+```bat
+python scripts/compare_aggregation.py results\gend_<date>.csv
+```
 
 ### Adding a detector
 

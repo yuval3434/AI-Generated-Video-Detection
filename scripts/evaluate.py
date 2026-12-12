@@ -7,6 +7,7 @@ Usage (from the repository root):
 import argparse
 import csv
 import importlib
+import json
 import sys
 from datetime import date
 from pathlib import Path
@@ -83,6 +84,7 @@ def main():
             "frames_checked": result["frames_checked"],
             "frames_with_face": result["frames_with_face"],
             "time_sec": round(result["time_sec"], 3),
+            "per_frame": json.dumps([round(p, 4) for p in result["per_frame"]]),  # for compare_aggregation.py
         })
         prob = "no face" if result["prob"] is None else f"{result['prob']:.3f}"
         print(f"[{i}/{len(videos)}] {rows[-1]['file']}: {prob}")
