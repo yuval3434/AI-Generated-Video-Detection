@@ -2,6 +2,7 @@
 
 Usage (from the repository root):
     python scripts/evaluate.py --detector dummy
+    python scripts/evaluate.py --detector gend --model yermandy/GenD_PE_L
 """
 
 import argparse
@@ -45,9 +46,11 @@ def dashboard_label(prob):
     return None
 
 
-def load_detector(name):
+def load_detector(name, model=None):
+    """Create the detector. `model` (e.g. a Hugging Face id for GenD) is passed as model_id if given."""
     module_name, class_name = DETECTORS[name].split(":")
-    return getattr(importlib.import_module(module_name), class_name)()
+    cls = getattr(importlib.import_module(module_name), class_name)
+    return cls(model_id=model) if model else cls()
 
 
 def list_videos(data_dir):
@@ -78,9 +81,57 @@ def save_histogram(rows, path, title):
     plt.close()
 
 
+def read_csv(path):
+    """Read a results CSV back into rows with the same types evaluate.py writes."""
+    with open(path, newline="") as f:
+        return [{**r, "label": int(r["label"]), "prob": float(r["prob"]) if r["prob"] else None,
+                 "time_sec": float(r["time_sec"])} for r in csv.DictReader(f)]
+
+
+def compute_metrics(rows):
+    """Metrics for a list of result rows. Videos with no face have no prob: left out and counted separately."""
+    scored = [r for r in rows if r["prob"] is not None]
+    labels = [r["label"] for r in scored]
+    probs = [r["prob"] for r in scored]
+    dash = [dashboard_label(p) for p in probs]
+    decided = [(y, d) for y, d in zip(labels, dash) if d is not None]
+    return {
+        "videos": len(rows),
+        "real": labels.count(0),
+        "fake": labels.count(1),
+        "no_face": len(rows) - len(scored),
+        "auroc": roc_auc_score(labels, probs) if len(set(labels)) == 2 else None,
+        "accuracy": accuracy_score(labels, [int(p >= THRESHOLD) for p in probs]) if scored else None,
+        # Dashboard labels: accuracy only over videos it decides on; Uncertain is counted separately
+        "dashboard_accuracy": accuracy_score(*zip(*decided)) if decided else None,
+        "decided": len(decided),
+        "uncertain_real": sum(1 for y, d in zip(labels, dash) if d is None and y == 0),
+        "uncertain_fake": sum(1 for y, d in zip(labels, dash) if d is None and y == 1),
+        "real_as_fake": sum(1 for y, d in zip(labels, dash) if y == 0 and d == 1),  # false alarms
+        "fake_as_real": sum(1 for y, d in zip(labels, dash) if y == 1 and d == 0),  # missed fakes
+        "avg_time_sec": sum(r["time_sec"] for r in rows) / len(rows) if rows else None,
+    }
+
+
+def print_metrics(m, title):
+    fmt = lambda v: "n/a" if v is None else f"{v:.3f}"  # noqa: E731
+    band = f"{REAL_BELOW}/{FAKE_ABOVE}"
+    print(f"\nDetector:          {title}")
+    print(f"Videos:            {m['videos']} ({m['real']} real, {m['fake']} fake with a face)")
+    print(f"AUROC:             {fmt(m['auroc'])}")
+    print(f"Accuracy @ {THRESHOLD}:    {fmt(m['accuracy'])}")
+    print(f"Accuracy @ {band}:  {fmt(m['dashboard_accuracy'])} on {m['decided']} decided videos")
+    print(f"Uncertain:         {m['uncertain_real'] + m['uncertain_fake']} "
+          f"({m['uncertain_real']} real, {m['uncertain_fake']} fake)")
+    print(f"Real -> Likely fake: {m['real_as_fake']} of {m['real']}   Fake -> Likely real: {m['fake_as_real']} of {m['fake']}")
+    print(f"No face found:     {m['no_face']} of {m['videos']}")
+    print(f"Avg time / video:  {fmt(m['avg_time_sec'])} s")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--detector", required=True, choices=DETECTORS)
+    parser.add_argument("--model", help="model id passed to the detector, e.g. yermandy/GenD_PE_L (default: the detector's own)")
     parser.add_argument("--data", type=Path, default=ROOT / "data")
     parser.add_argument("--out", type=Path, default=ROOT / "results")
     args = parser.parse_args()
@@ -89,7 +140,8 @@ def main():
     if not videos:
         sys.exit(f"No videos found in {args.data}/real or {args.data}/fake")
 
-    detector = load_detector(args.detector)
+    detector = load_detector(args.detector, args.model)
+    title = f"{args.detector} ({args.model})" if args.model else args.detector
     rows = []
     for i, (path, label) in enumerate(videos, 1):
         result = detector.predict(str(path))
@@ -107,44 +159,17 @@ def main():
 
     # Save CSV and histogram
     args.out.mkdir(parents=True, exist_ok=True)
-    name = f"{args.detector}_{date.today().isoformat()}"
+    model_tag = f"_{args.model.split('/')[-1]}" if args.model else ""  # e.g. gend_GenD_PE_L_2026-12-12.csv
+    name = f"{args.detector}{model_tag}_{date.today().isoformat()}"
     csv_path = args.out / f"{name}.csv"
     with open(csv_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
     png_path = args.out / f"{name}.png"
-    save_histogram(rows, png_path, f"{args.detector}: fake probability, real vs fake")
+    save_histogram(rows, png_path, f"{title}: fake probability, real vs fake")
 
-    # Metrics: videos with no face have no prob, so they are left out and counted separately.
-    scored = [r for r in rows if r["prob"] is not None]
-    labels = [r["label"] for r in scored]
-    probs = [r["prob"] for r in scored]
-    no_face = len(rows) - len(scored)
-
-    print()
-    print(f"Detector:          {args.detector}")
-    print(f"Videos:            {len(rows)} ({labels.count(0)} real, {labels.count(1)} fake with a face)")
-    if len(set(labels)) == 2:
-        print(f"AUROC:             {roc_auc_score(labels, probs):.3f}")
-    else:
-        print("AUROC:             n/a (needs both real and fake videos with a face)")
-    if scored:
-        preds = [int(p >= THRESHOLD) for p in probs]
-        print(f"Accuracy @ {THRESHOLD}:    {accuracy_score(labels, preds):.3f}")
-
-        # Dashboard labels: accuracy only over videos it decides on; Uncertain is counted separately
-        decided = [(y, dashboard_label(p)) for y, p in zip(labels, probs) if dashboard_label(p) is not None]
-        uncertain = [y for y, p in zip(labels, probs) if dashboard_label(p) is None]
-        band = f"{REAL_BELOW}/{FAKE_ABOVE}"
-        if decided:
-            acc = accuracy_score([y for y, _ in decided], [d for _, d in decided])
-            print(f"Accuracy @ {band}:  {acc:.3f} on {len(decided)} decided videos")
-        else:
-            print(f"Accuracy @ {band}:  n/a (every video is Uncertain)")
-        print(f"Uncertain:         {len(uncertain)} of {len(scored)} ({uncertain.count(0)} real, {uncertain.count(1)} fake)")
-    print(f"No face found:     {no_face} of {len(rows)}")
-    print(f"Avg time / video:  {sum(r['time_sec'] for r in rows) / len(rows):.2f} s")
+    print_metrics(compute_metrics(rows), title)
     print(f"Saved:             {csv_path}\n                   {png_path}")
 
 
