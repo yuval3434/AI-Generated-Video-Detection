@@ -85,8 +85,6 @@ MODEL_NAME=some-user/some-model uvicorn backend.app:app      # on Windows: set M
 
 The pretrained model is a starting point only. It was not trained by us and has not been tested on FaceForensics++ or Celeb-DF yet.
 
-TODO (dashboard team): switch the dashboard to the shared `detectors/` interface when GenD is ready.
-
 ## Face model (GenD)
 
 `detectors/gend_detector.py` wraps [GenD](https://github.com/yermandy/GenD) (WACV 2026): RetinaFace finds and aligns the face,
@@ -114,7 +112,6 @@ python scripts/evaluate.py --detector gend
 ```
 
 `dummy` returns random values. Use it to check that everything works. Its AUROC should be around 0.5.
-`gend` needs `utils/video.py` (the shared frame sampler), which is not merged yet.
 
 Output:
 
