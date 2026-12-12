@@ -147,7 +147,7 @@ The tests use a dummy detector, so they run without downloading the model.
 | --- | --- |
 | `detectors/base.py` | Shared `Detector` interface (agreed by the team, do not change) |
 | `detectors/gend_detector.py` | GenD face detector. `gend_lib/` holds the GenD inference code (MIT) |
-| `detectors/dummy.py` | Random detector, for testing the evaluation. TODO: replace with Liam's `dummy_detector.py` |
+| `detectors/dummy_detector.py` | Random detector, for testing the dashboard and the evaluation |
 | `scripts/evaluate.py` | Runs a detector on the test set and saves the results |
 | `scripts/test_gend.py` | Runs GenD on one video |
 | `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |

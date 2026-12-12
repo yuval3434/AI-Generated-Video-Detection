@@ -22,8 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 # Detector name -> "module:ClassName". Add new detectors here.
 DETECTORS = {
-    # TODO: after merge, switch "dummy" to Liam's detectors.dummy_detector
-    "dummy": "detectors.dummy:DummyDetector",
+    "dummy": "detectors.dummy_detector:DummyDetector",
     "gend": "detectors.gend_detector:GenDDetector",
 }
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
