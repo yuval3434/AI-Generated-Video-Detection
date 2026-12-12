@@ -1,8 +1,18 @@
-torch
-torchvision
-opencv-python
-numpy
-scikit-learn
+# Web server
 fastapi
 uvicorn
 python-multipart
+
+# Video and images (OpenCV 4.x ships the face detector files we use)
+opencv-python>=4.8,<5
+numpy
+pillow
+
+# Model
+# On a PC with an NVIDIA GPU, install torch with CUDA first (see README).
+torch
+transformers
+
+# Tests
+pytest
+httpx
