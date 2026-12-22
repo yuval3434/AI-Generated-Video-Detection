@@ -1,7 +1,7 @@
 """Look for what real videos wrongly labelled Likely fake have in common.
 
 Compares the real videos GenD_PE_L scores above the dashboard threshold with the same number of lowest-scoring real
-videos. Scores come from the latest evaluation CSV: GenD is not run, only the face detector, with the same steps and
+videos, and the faces of false alarms, other real videos and fakes. Scores come from the latest evaluation CSV: GenD is not run, only the face detector, with the same steps and
 settings as GenDDetector. Writes contact sheets and a per-video table to results/false_alarms/ (not in git).
 
 Usage (from the repository root):
@@ -13,6 +13,7 @@ import csv
 import json
 import statistics
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -127,11 +128,12 @@ def main():
     args = parser.parse_args()
 
     path = args.csv or latest_csv(ROOT / "results", "GenD_PE_L")
-    real = sorted((r for r in read_csv(path) if r["label"] == 0 and r["prob"] is not None), key=lambda r: -r["prob"])
+    rows = sorted((r for r in read_csv(path) if r["prob"] is not None), key=lambda r: -r["prob"])
+    real = [r for r in rows if r["label"] == 0]
     n = sum(r["prob"] > FAKE_ABOVE for r in real)
     if not 0 < n <= len(real) // 2:
         sys.exit(f"{n} of {len(real)} real videos are above {FAKE_ABOVE}: no two groups to compare.")
-    for r in real:
+    for r in rows:
         r["group"] = ""
     for r in real[:n]:
         r["group"] = "false alarm"
@@ -141,20 +143,22 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     face_detector = load_face_detector()
     table = []
-    for r in real:
-        frames = sample_frames(str(args.data / r["file"]))
-        faces = [analyze_frame(f, face_detector, align_face) for f in frames]
+    with ThreadPoolExecutor(4) as pool:  # decode ahead of the face detector
+        decoded = pool.map(lambda r: sample_frames(str(args.data / r["file"])), rows)
+        measured = [(r, frames, [analyze_frame(f, face_detector, align_face) for f in frames])
+                    for r, frames in zip(rows, decoded)]
+    for r, frames, faces in measured:
         found = [f for f in faces if f]
         scores = json.loads(r["per_frame"])
         if len(found) != len(scores):
             sys.exit(f"{r['file']}: {len(found)} frames with a face now, {len(scores)} scores in the CSV.")
-        table.append({"file": r["file"], "group": r["group"], "prob": r["prob"], "per_frame": r["per_frame"],
+        table.append({"file": r["file"], "label": r["label"], "group": r["group"], "prob": r["prob"], "per_frame": r["per_frame"],
                       **summarize(found, scores)})
         if r["group"]:
             name = f"{r['group'].replace(' ', '_')}_{r['prob']:.3f}_{Path(r['file']).stem}.png"
             contact_sheet(args.out / name, f"{r['file']}  prob {r['prob']:.3f}  ({r['group']})", frames, faces, scores)
 
-    with open(args.out / "real_videos.csv", "w", newline="") as f:
+    with open(args.out / "videos.csv", "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=table[0].keys())
         writer.writeheader()
         writer.writerows(table)
@@ -163,15 +167,23 @@ def main():
     print(f"{Path(path).name}: {len(real)} real videos, {n} above {FAKE_ABOVE}\n")
     for t in high:
         print(f"  {t['file']:24s} {t['prob']:.3f}  {t['per_frame']}")
+    real_rows = [t for t in table if t["label"] == 0]
     lines = [f"| Measure | False alarms ({n}): median (min to max) | Lowest scores ({n}): median (min to max) | Overlap* "
              f"| Correlation with prob, all {len(real)}** |", "|---|---|---|---|---|"]
     for key, label in METRICS.items():
         a, b = [t[key] for t in high], [t[key] for t in low]
         cells = [f"{statistics.median(v):.3g} ({min(v):.3g} to {max(v):.3g})" for v in (a, b)]
-        rho = spearmanr([t[key] for t in table], [t["prob"] for t in table]).statistic
+        rho = spearmanr([t[key] for t in real_rows], [t["prob"] for t in real_rows]).statistic
         lines.append(f"| {label} | {cells[0]} | {cells[1]} | {overlap(a, b):.2f} | {rho:+.2f} |")
     lines += ["", "\\* Chance that a false alarm has a higher value than a low-scoring video. 0.5 = no difference, 0 or 1 = no overlap.",
               "\\** Spearman rank correlation."]
+    groups = {"False alarms": high, "Other real videos": [t for t in real_rows if t["group"] != "false alarm"],
+              "Fakes": [t for t in table if t["label"] == 1]}
+    lines += ["", "| Median (middle half) | " + " | ".join(f"{g} ({len(v)})" for g, v in groups.items()) + " |",
+              "|---|---|---|---|"]
+    for key in ("face_height", "face_width", "blur_crop", "blur_224", "brightness"):
+        cells = ["{1:.3g} ({0:.3g} to {2:.3g})".format(*np.percentile([t[key] for t in v], [25, 50, 75])) for v in groups.values()]
+        lines.append(f"| {METRICS[key]} | " + " | ".join(cells) + " |")
     report = "\n".join(lines)
     (args.out / "comparison.md").write_text(report + "\n", encoding="utf-8")
     print("\n" + report + f"\n\nSaved: {args.out}")
