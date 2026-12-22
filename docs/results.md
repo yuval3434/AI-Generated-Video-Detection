@@ -3,6 +3,127 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
+## 2026-12-22 - Can CaDet detect fully AI-generated video? Stopped: AUROC 0.680
+
+**Outcome: the trial is stopped and CaDet is not integrated.** It failed the futility check below (AUROC 0.680 on the originals, limit 0.75).
+The fair version was defined but never run, and no videos were added. The rules are kept here as they were written before each step.
+
+GenD looks for face swaps. [CaDet](https://github.com/showlab/vae-rhythm) looks for video that is generated as a whole (Veo, Kling and similar),
+so it would be an addition to GenD, not a replacement. This is a feasibility test: no change to the dashboard, the default model or the thresholds.
+
+**Setup** (fixed before scoring any video)
+
+- Videos: the public split of [frontier-image-video-bench-2026-10](https://huggingface.co/datasets/wasitaigeneratedcom/frontier-image-video-bench-2026-10):
+  101 AI and 100 real originals, and a messenger copy of each. SDFVD is not used, because its fakes are face swaps.
+- Score: CaDet `score`, a sum of z-scores (about 0 for a typical real video, higher = more likely generated). It is **not** a probability.
+- **Primary result: weights seed0, the official first window (frames 0, 4, ..., 28), originals.**
+- Secondary, cannot change the decision: seed1, seed2, a window from the middle of the video, `GenD_PE_L` on the same videos.
+- AUROC uses all videos. 95% intervals: 2000 bootstrap resamples of real and AI videos separately, seed 0.
+- Threshold: videos are split once into calibration and test halves (seed 0), stratified by label and generator. An original and its copy
+  are always in the same half. The threshold is the lowest one that flags at most 5% of the real originals in the calibration half.
+  Detection and false alarms are reported on the test half only, for originals and for copies with the same threshold.
+- Videos that cannot be scored are counted and listed.
+
+**Decision rule** (written before scoring any video). CaDet is a candidate for integration only if all three hold for the primary setup:
+
+- a) originals: the lower end of the 95% interval of the AUROC is above 0.75,
+- b) messenger copies: the lower end is above 0.60, and
+- c) originals: at least 50% of the AI videos in the test half score above the calibration threshold.
+
+**Bias check.** Resolution (width x height), fps and video bitrate of the originals are each used alone as a score, in the direction that
+separates better. If any of them gives an AUROC above 0.75, the result is **inconclusive**, even if a, b and c hold. A fair version
+(same size, fps and encoding for all videos) must then be proposed before drawing conclusions.
+
+**Known limits:** no conclusions per generator, only counts (for example 4 Veo and 12 Kling videos). The test half has only about 50 real videos,
+so one false alarm is 2 points. The authors did not test talking-head video, so a candidate still needs a test on people talking to the camera.
+
+### Bias check result and the fair version (defined before any CaDet score)
+
+**The originals fail the bias check, so a full run on them is inconclusive by the rule above.** AUROC of one property alone:
+fps **0.877** (real mostly 25-30, AI mostly 24), resolution 0.728, bitrate 0.560.
+
+Videos by native fps (23.976 counts as 24, 29.97 as 30):
+
+| Native fps | Real | AI |
+|---|---|---|
+| 24 | 8 | 88 |
+| 25 | 22 | 7 |
+| 30 | 62 | 6 |
+| other | 8 | 0 |
+
+Taking 24 and 25 together leaves 30 real and 95 AI, but 24 against 25 alone still gives 0.830. Equal numbers in each fps group leave only
+21 per class. **This dataset is too small for a fair comparison: more real videos with a native 24 fps are needed.**
+
+**Fair version**
+
+- Only videos with a native 23.976 or 24 fps, both classes. No frame is dropped, repeated or interpolated; the file is labelled 24 fps.
+- Added real videos: none of the 53 real SDFVD videos fits, all of them are 30 fps. The missing videos come from Wikimedia Commons, to reach at
+  least 40 real videos: camera footage with a native 23.976 or 24 fps, CC0, CC BY or CC BY-SA, varied content, preferably people, preferably uploaded
+  before 2022, at most one clip per source video and none that is already in the benchmark. No animation, screen recording or AI-generated
+  video. URL, author and license are saved for each, and the list is fixed before any of them is scored.
+- The source of every video is reported, and the scores of real videos are shown per source, to notice if CaDet reacts to the source.
+- Every video gets the same processing: first 48 frames (CaDet reads only frames 0-28), centre square crop (CaDet crops the same square), downscale to
+  320 x 320 (the smallest original has a short side of 360), H.264 CRF 23, preset medium, GOP 32, no audio.
+- A compressed version of the same files with CRF 35 replaces the messenger copies, which do not exist for added videos.
+
+**Bias check of the fair version.** fps, resolution and bitrate of the processed files, each alone (better direction) and all combined
+(logistic regression, 5-fold cross-validation repeated 10 times, seed 0). None may exceed an AUROC of 0.65. The same numbers for the native
+files are reported too, because downscaling does not remove every trace of the native resolution or codec.
+
+**Leakage test.** Spearman correlation of the CaDet score with native fps, on the originals, inside the real videos and inside the AI videos.
+Leakage is suspected if |rho| is at least 0.3 and its 95% bootstrap interval excludes 0. It is weak for AI, where 88 of 101 videos have 24 fps.
+
+**Decision rule for the fair version** (seed0, first window). It replaces a, b and c above:
+
+- fewer than 30 videos in either class, or a failed bias check: **no conclusion**;
+- otherwise CaDet is a candidate only if the lower end of the 95% interval of the AUROC is above 0.75 at CRF 23 and above 0.60 at CRF 35, and at
+  least 50% of the AI videos in the test half are detected at CRF 23, with the calibration and test halves and the threshold defined as above;
+- if leakage is suspected, the result is reported as inconclusive until it is explained.
+
+**Limitation: all real videos come from Wikimedia Commons**, so the scores per source cannot show whether CaDet reacts to the source, and a pass
+is only provisional. If CaDet passes, a second source of real 24 fps videos is tested before any integration. If it fails, the trial stops.
+
+### Futility check on the videos we already have (rule written before running it)
+
+Before collecting more videos, all 402 files (originals and messenger copies) are scored with seed0, the official first window and the official
+code. Four of the originals were already scored in a sanity check (2 real, 2 AI).
+
+- **This run can only stop CaDet, never pass it**, because fps separates the two classes in this set.
+- **Stop** if the AUROC (point estimate, all videos) is below 0.75 on the originals, or below 0.60 on the messenger copies.
+- Otherwise the trial continues to the fair version above, with its definition and thresholds unchanged, whatever these scores look like.
+
+Also reported, without affecting the rule: 95% intervals, score distributions, the leakage test, and the AUROC inside the 24-25 fps videos only.
+
+**Results** (`python scripts/cadet_trial.py score`, then `report`; RTX 3050 Laptop GPU, all 402 files scored)
+
+| Files | AUROC (95%) | Limit | AUROC, 24-25 fps only (30 real, 95 AI) |
+|---|---|---|---|
+| originals | **0.680** (0.606 to 0.757) | 0.75 | 0.692 (0.577 to 0.802) |
+| messenger copies | 0.602 (0.521 to 0.681) | 0.60 | 0.592 (0.472 to 0.708) |
+
+| Files | Class | Score percentiles 5 / 25 / 50 / 75 / 95 | Spearman with fps (95%) |
+|---|---|---|---|
+| originals | real | -1.52 / 0.08 / 1.43 / 3.55 / 13.02 | -0.003 (-0.199 to +0.204) |
+| originals | AI | 0.01 / 2.00 / 3.70 / 5.71 / 12.70 | +0.118 (-0.107 to +0.318) |
+| messenger copies | real | 0.86 / 2.73 / 6.26 / 11.56 / 32.81 | +0.004 (-0.185 to +0.221) |
+| messenger copies | AI | 0.80 / 4.89 / 8.72 / 15.14 / 42.99 | +0.139 (-0.097 to +0.348) |
+
+**Decision: stop**, because the originals are below their limit. The messenger copies are just above theirs.
+
+**Takeaways**
+- AI videos score higher on average, but the two classes overlap too much: a quarter of the real originals score above 3.55, close to the
+  median of the AI originals (3.70).
+- Compression raises the scores of real videos too: their median goes from 1.43 to 6.26. One threshold would not work for both kinds of files.
+- The leakage test does not suggest that the score follows fps, so fps does not explain the result.
+- The authors report 0.883 on three closed 2026 models with other real videos. They also warn that changing the source of the real videos
+  lowers the AUROC.
+
+**Limits**
+- The interval on the originals reaches 0.757, so a true AUROC slightly above 0.75 is not excluded. The rule uses the point estimate.
+- One dataset, all real videos from Wikimedia Commons, one set of weights (seed0) and only about the first second of each video.
+- CaDet was tested without the authors' VAE phase scan, which needs about 10 GB of GPU memory at 720p.
+- This says nothing about GenD, which was not run on these videos.
+
 ## 2026-12-22 - Voice check on In-the-Wild and our own clones
 
 **Setup** (sources: [data/audio/README.md](../data/audio/README.md))
