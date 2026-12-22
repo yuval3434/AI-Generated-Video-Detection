@@ -30,6 +30,47 @@ this file keeps the summary. Add a new section for every run that matters.
 Known in advance: on the original files these 40 videos are separated perfectly (AUROC 1.0, no real above 0.6, no fake below 0.6),
 so AUROC can only drop and the fake scores have almost no room to rise. Downscaling tests resolution, not filming from far away or motion.
 
+**Results** (`python scripts/degradation_experiment.py`, RTX 3050 Laptop GPU). Sanity check passed: the control moved the median by
++0.001 for real and -0.034 for fake videos. A face was found in the same number of frames in every version.
+
+| Version | Median `prob` real | Median `prob` fake | AUROC | Real > 0.6 | Fake < 0.6 | Fake < 0.4 | Change real (95%) | Change fake (95%) | Sharpness at 224, real / fake |
+|---|---|---|---|---|---|---|---|---|---|
+| control | 0.034 | 0.904 | 0.997 | 0 of 20 | 1 of 20 | 0 of 20 | - | - | 206 / 139 |
+| downscaled | 0.319 | 0.929 | 0.853 | 8 of 20 | 1 of 20 | 0 of 20 | +0.242 (+0.039 to +0.464) | +0.004 (-0.066 to +0.044) | 92 / 77 |
+| compressed | 0.060 | 0.249 | 0.672 | 2 of 20 | 17 of 20 | 13 of 20 | +0.001 (-0.003 to +0.044) | -0.582 (-0.785 to -0.421) | 136 / 94 |
+| downscaled + compressed | 0.562 | 0.586 | 0.570 | 8 of 20 | 11 of 20 | 4 of 20 | +0.382 (+0.301 to +0.550) | -0.289 (-0.345 to -0.157) | 53 / 38 |
+| moderate (separate) | 0.135 | 0.402 | 0.700 | 4 of 20 | 12 of 20 | 10 of 20 | +0.050 (+0.013 to +0.204) | -0.421 (-0.703 to -0.197) | 72 / 61 |
+
+| Rule | Version | Result |
+|---|---|---|
+| Small faces raise real scores | downscaled | **supported** |
+| Compression raises real scores | compressed | **not supported** |
+| Degradation hides fakes | downscaled | not supported |
+| Degradation hides fakes | compressed, downscaled + compressed, moderate | **supported** in all three |
+
+"downscaled + compressed" also meets the rule for real videos; "moderate" does not.
+
+Spearman correlation of the paired change in sharpness at 224 with the paired change in `prob` (20 videos each):
+
+| Version | Real | Fake |
+|---|---|---|
+| downscaled | -0.31 (p = 0.18) | +0.03 (p = 0.91) |
+| compressed | -0.36 (p = 0.12) | +0.09 (p = 0.71) |
+| downscaled + compressed | -0.20 (p = 0.39) | +0.31 (p = 0.19) |
+| moderate | +0.04 (p = 0.88) | 0.00 (p = 0.99) |
+
+**Takeaways**
+- Lower resolution causes false alarms on real videos; compression causes missed fakes. They are two different problems.
+- Missed fakes are the bigger risk: in the moderate version half of the fakes would be shown as Likely real.
+- Loss of sharpness alone does not explain the changes: no correlation is clear, though 20 videos can only show strong ones.
+- The AUROC of 0.957 on SDFVD holds for good quality files. Do not expect it on videos that were compressed again.
+
+**Limits**
+- 40 videos from one dataset and one face-swap tool, picked because their faces are large.
+- CRF is not a messaging app: median bitrate was 64 kbit/s for moderate and 154 kbit/s for compressed, which may be harsher than real apps.
+  Check with files that were really sent through one.
+- The same CRF on a smaller picture is not the same amount of damage to the face, so versions differ in more than one factor.
+
 ## 2026-12-22 - Combining models (PE_L, CLIP, DINOv3) on SDFVD
 
 **Decision rule** (written before the results were computed)
