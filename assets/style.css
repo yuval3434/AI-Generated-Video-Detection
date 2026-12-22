@@ -1,0 +1,24 @@
+/* Colours and fonts are in .streamlit/config.toml */
+[data-testid="stMainBlockContainer"] { max-width: 960px; padding-top: 2.5rem; }
+[data-testid="stMain"] hr { margin: 1rem 0; }
+
+.brand { display: flex; align-items: center; gap: .9rem; }
+.brand img { height: 4rem; }
+.brand b { display: block; font: 700 2.25rem/1 "Schibsted Grotesk", sans-serif; letter-spacing: -.02em; }
+.brand span { display: block; margin-top: .35rem; }
+
+.score { font-family: "Schibsted Grotesk", sans-serif; font-weight: 700; letter-spacing: -.03em; }
+.score b { display: block; font-size: 6.5rem; line-height: .95; }
+.score span { display: block; margin-top: .5rem; font-size: 1.75rem; line-height: 1.1; letter-spacing: -.01em; }
+
+.note { margin: 0; padding-left: .9rem; border-left: 2px solid #111; }
+
+.line { display: flex; gap: 1.25rem; padding: .6rem 0; border-top: 1px solid #E5E5E5; }
+.line:first-child { border-top: 0; }
+.line time { flex: none; min-width: 5.5rem; color: #555; font-variant-numeric: tabular-nums; }
+.line[dir=rtl] time { text-align: right; }
+
+[data-testid="stVideo"] { max-height: 70vh; background: #111; }
+[data-testid="stImageCaption"] { text-align: left; color: #111; }
+[data-testid="stExpander"] details { border-width: 1px 0 0; }
+[data-testid="stExpander"] summary, [data-testid="stExpanderDetails"] { padding-left: 0; padding-right: 0; }
