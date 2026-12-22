@@ -6,7 +6,7 @@ this file keeps the summary. Add a new section for every run that matters.
 ## 2026-12-22 - Do CLIP and DINOv3 survive compression better than PE_L?
 
 `GenD_PE_L` was chosen on clean video only. Here `GenD_CLIP_L_14` and `GenD_DINOv3_L` score the same 200 files as in the section below
-(40 videos, five versions). The next step is the same test on files really sent through WhatsApp.
+(40 videos, five versions). A test on files really sent through WhatsApp is prepared but not run yet (see below).
 
 **SDFVD videos come in pairs.** Every fake `vsN` is a face swap of the real clip `vN`: all 53 pairs, so 20 pairs among these 40 videos.
 Found by comparing whole frames: for each fake, the nearest real clip has the same number and the next one is much further away.
@@ -18,6 +18,43 @@ Real and fake videos are therefore not independent, and the bootstrap here resam
   in the moderate version **and** on the WhatsApp copies. Until the WhatsApp copies are scored, no model can pass.
 - Even then the default does not change without a second dataset.
 - The shift between the control and the original files is reported for each model. The files are fixed, so it does not stop the run.
+
+**Results** (20 real and 20 fake videos per version, `python scripts/degradation_experiment.py --compare`)
+
+| Version | Model | AUROC | Real > 0.6 | Fake < 0.4 | AUROC - PE (95%) |
+|---|---|---|---|---|---|
+| control | `GenD_PE_L` | **0.997** | 0 | 0 | - |
+| control | `GenD_CLIP_L_14` | 0.932 | 1 | 1 | -0.065 (-0.135 to -0.010) |
+| control | `GenD_DINOv3_L` | 0.945 | 0 | 6 | -0.052 (-0.103 to -0.007) |
+| downscaled | `GenD_PE_L` | 0.853 | 8 | 0 | - |
+| downscaled | `GenD_CLIP_L_14` | 0.895 | 2 | 2 | +0.042 (-0.047 to +0.142) |
+| downscaled | `GenD_DINOv3_L` | **0.905** | 1 | 6 | +0.052 (-0.060 to +0.148) |
+| compressed | `GenD_PE_L` | 0.672 | 2 | 13 | - |
+| compressed | `GenD_CLIP_L_14` | **0.905** | 0 | 8 | **+0.233 (+0.105 to +0.340)** |
+| compressed | `GenD_DINOv3_L` | 0.742 | 1 | 13 | +0.070 (-0.032 to +0.192) |
+| downscaled + compressed | `GenD_PE_L` | 0.570 | 8 | 4 | - |
+| downscaled + compressed | `GenD_CLIP_L_14` | **0.728** | 15 | 0 | **+0.158 (+0.062 to +0.258)** |
+| downscaled + compressed | `GenD_DINOv3_L` | 0.527 | 7 | 8 | -0.042 (-0.167 to +0.083) |
+| moderate | `GenD_PE_L` | 0.700 | 4 | 10 | - |
+| moderate | `GenD_CLIP_L_14` | **0.840** | 1 | 4 | **+0.140 (+0.052 to +0.240)** |
+| moderate | `GenD_DINOv3_L` | 0.623 | 2 | 12 | -0.077 (-0.175 to +0.040) |
+
+Control - original median `prob`, real / fake: PE +0.001 / -0.034, CLIP +0.004 / -0.027, DINOv3 0.000 / +0.004.
+
+**Decision: the default stays `GenD_PE_L` for now.** `GenD_CLIP_L_14` meets the moderate half of the rule; the WhatsApp half is not tested.
+`GenD_DINOv3_L` does not meet it.
+
+**Takeaways**
+- PE is the best model on good files and loses the most under compression. CLIP is worse on good files but better in all three compressed versions.
+- CLIP is not immune: it still scores 8 of 20 fakes as Likely real in the compressed version, and 15 of 20 real videos as Likely fake in
+  the strongest one.
+
+**The WhatsApp test is prepared but not run yet, so we do not know how close our compressed versions are to real messaging apps.**
+`scripts/match_whatsapp.py --prepare` creates the folders to send, and the script matches the downloaded copies to the originals by their
+frames. On the 200 files above it matched all of them correctly and stopped all 200 when given the wrong label.
+
+The pairs do not change the earlier decision on combining models: resampling pairs, the AUROC difference of 0.7 * PE + 0.3 * CLIP to PE is
+-0.015 to 0.006, the same as before.
 
 ## 2026-12-22 - Does lower video quality cause GenD_PE_L errors?
 
