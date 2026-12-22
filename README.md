@@ -81,6 +81,11 @@ python scripts/test_gend.py path\to\video.mp4
 ```
 
 Default model: `yermandy/GenD_PE_L` (AUROC 0.957 on SDFVD, see [docs/results.md](docs/results.md)). It is set in `config.yaml` (`gend.model`).
+
+> **Limitation:** 0.957 is for good quality files. Compression hides fakes from this model: on 40 re-encoded SDFVD videos the AUROC dropped
+> from 0.997 to about 0.7, and half of the fakes scored as Likely real in the moderate version. A "Likely real" result on a video that was
+> sent through a messaging app is not reliable until this is tested on real files.
+
 Use another one with `--model`, e.g. `python scripts/test_gend.py video.mp4 --model yermandy/GenD_CLIP_L_14`.
 
 ## Run the evaluation

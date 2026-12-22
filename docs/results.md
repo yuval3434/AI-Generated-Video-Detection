@@ -89,6 +89,10 @@ Even then the combination is only a candidate, to be confirmed on a different da
 | Mean of all three | 0.927 | **7 of 53** | **0 of 53** | 0.493 | 10 of 53 |
 | 0.7 * PE + 0.3 * CLIP | 0.953 | 9 of 53 | **0 of 53** | 0.575 | 9 of 53 |
 
+> **0.957 is for good quality files only.** On 40 of these videos, re-encoding dropped the AUROC of `GenD_PE_L` from 0.997 to 0.672 (strong
+> compression) and 0.700 (small picture, moderate compression), where 10 of 20 fakes scored as Likely real.
+> See [Does lower video quality cause GenD_PE_L errors?](#2026-12-22---does-lower-video-quality-cause-gend_pe_l-errors)
+
 The fixed 0.4 / 0.6 columns are not comparable across options, because averaging shifts the scores. The last column is:
 it uses, for each option, the highest threshold that still catches at least 50 of the 53 fakes.
 
@@ -119,6 +123,10 @@ python scripts/evaluate.py --detector gend
 |---|---|---|---|---|---|---|---|
 | `GenD_CLIP_L_14` (before) | 0.883 | 0.783 | 0.849 (86 videos) | 20 (10 real, 10 fake) | 12 of 53 | 1 of 53 | 1.35 s |
 | `GenD_PE_L` (now) | **0.957** | **0.868** | **0.889** (99 videos) | 7 (7 real, 0 fake) | **9 of 53** | 2 of 53 | 1.08 s |
+
+> **0.957 is for good quality files only.** On 40 of these videos, re-encoding dropped the AUROC of `GenD_PE_L` from 0.997 to 0.672 (strong
+> compression) and 0.700 (small picture, moderate compression), where 10 of 20 fakes scored as Likely real.
+> See [Does lower video quality cause GenD_PE_L errors?](#2026-12-22---does-lower-video-quality-cause-gend_pe_l-errors)
 
 The scores are identical to the `--model yermandy/GenD_PE_L` run below; only the timing differs between runs.
 
@@ -152,6 +160,10 @@ python scripts/evaluate.py --detector gend --model yermandy/GenD_DINOv3_L
 | `GenD_CLIP_L_14`, Doran's run (Mac M2, CPU) | 0.892 | 0.792 | 0.841 (88 videos) | 18 (10 real, 8 fake) | 12 of 53 | 2 of 53 | 2.34 s |
 | `GenD_PE_L` | **0.957** | **0.868** | **0.889** (99 videos) | 7 (7 real, 0 fake) | 9 of 53 | 2 of 53 | 1.36 s |
 | `GenD_DINOv3_L` (run on 2026-12-22) | 0.856 | 0.755 | 0.816 (87 videos) | 19 (6 real, 13 fake) | **7 of 53** | 9 of 53 | 0.97 s |
+
+> **0.957 is for good quality files only.** On 40 of these videos, re-encoding dropped the AUROC of `GenD_PE_L` from 0.997 to 0.672 (strong
+> compression) and 0.700 (small picture, moderate compression), where 10 of 20 fakes scored as Likely real.
+> See [Does lower video quality cause GenD_PE_L errors?](#2026-12-22---does-lower-video-quality-cause-gend_pe_l-errors)
 
 Median `prob`: CLIP 0.359 for real / 0.867 for fake; PE 0.081 for real / 0.939 for fake;
 DINOv3 0.104 for real / 0.724 for fake. Face found in all 106 videos for all three models.
