@@ -10,6 +10,34 @@ this file keeps the summary. Add a new section for every run that matters.
 We keep `GenD_PE_L` alone unless the 95% interval of the paired AUROC difference (combination - PE) is entirely above 0.
 Even then the combination is only a candidate, to be confirmed on a different dataset before changing the default.
 
+**Results** (`python scripts/compare_ensemble.py`, joins the existing result CSVs by file, no model rerun)
+
+| Option | AUROC | Real labelled Likely fake (> 0.6) | Fake labelled Likely real (< 0.4) | Threshold that catches 50 of 53 fakes | Real videos flagged at that threshold |
+|---|---|---|---|---|---|
+| `GenD_CLIP_L_14` | 0.883 | 12 of 53 | 1 of 53 | 0.421 | 22 of 53 |
+| `GenD_PE_L` (default) | **0.957** | 9 of 53 | 2 of 53 | 0.626 | **8 of 53** |
+| `GenD_DINOv3_L` | 0.856 | **7 of 53** | 9 of 53 | 0.109 | 26 of 53 |
+| Mean of PE + CLIP | 0.947 | 8 of 53 | **0 of 53** | 0.548 | 10 of 53 |
+| Mean of all three | 0.927 | **7 of 53** | **0 of 53** | 0.493 | 10 of 53 |
+| 0.7 * PE + 0.3 * CLIP | 0.953 | 9 of 53 | **0 of 53** | 0.575 | 9 of 53 |
+
+The fixed 0.4 / 0.6 columns are not comparable across options, because averaging shifts the scores. The last column is:
+it uses, for each option, the highest threshold that still catches at least 50 of the 53 fakes.
+
+**PE against the best combination** (0.7 * PE + 0.3 * CLIP, highest AUROC of the three). Paired bootstrap, 1000 resamples
+of the real and the fake videos separately, seed 0, 95% intervals:
+
+| | PE | Combination | Difference (combination - PE) |
+|---|---|---|---|
+| AUROC | 0.921 to 0.986 | 0.913 to 0.983 | **-0.015 to 0.006** |
+| Real videos flagged when catching 50 of 53 fakes | 2 to 19 | 3 to 16 | -5 to 5 |
+
+**Decision: keep `GenD_PE_L` alone.** The interval of the AUROC difference includes 0, and no combination has a higher AUROC
+than PE (best: 0.953 against 0.957). A combination would also need at least two models per video.
+
+Limits: the same 106 videos were used to pick the best combination and to measure it, which favours the combination, and it still
+does not beat PE. The set is small, so the intervals are wide: this shows no evidence of a gain, not that the options are equal.
+
 ## 2026-12-12 - New default: GenD_PE_L
 
 The default model (`gend.model` in `config.yaml`) changed from `GenD_CLIP_L_14` to `GenD_PE_L`, based on the comparison below.
