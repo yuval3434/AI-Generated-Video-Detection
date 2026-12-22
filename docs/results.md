@@ -7,16 +7,27 @@ this file keeps the summary. Add a new section for every run that matters.
 
 **Status: test data ready, no detector and no scores yet.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
 
-**What will be compared:** A = keywords, B = a small local language model, and A and B combined. Each gives a score from 0 to 1 (1 = scam).
+**What will be compared:** A = keywords, B = a local language model, and A and B combined. Each gives a score from 0 to 1 (1 = scam).
 
 **Setup** (fixed before writing any detector)
 
-- Keywords, prompts and the way to combine A and B are chosen on `dev.jsonl` only (20 scam + 20 normal). Then they are locked in a commit.
+- Keywords are chosen on `dev.jsonl` only (20 scam + 20 normal). They are not tuned on `dev_hard.jsonl`, added later (25 subtle scam + 25 hard normal), because `dev` was too easy to choose a model.
+- The model for B, the prompt and the way to combine A and B are chosen on `dev` and `dev_hard` together (45 scam + 45 normal). Then everything is locked in a commit.
 - After the lock, each of the three methods runs once on `test.jsonl` (50 + 50), and once on the blind set (about 30 texts written by hand by the team).
   The blind set is reported separately and never added to the test numbers.
 - **A text is flagged when its score is 0.7 or higher** (High in R7). The same limit counts for catches and for false alarms.
   The numbers at 0.4 (Medium or High in R7) are also reported, but do not decide anything.
 - If a method fails on a text, it is counted and listed as a failure, never as a low score. A failed scam counts as not caught, and a failed normal text as a false alarm.
+
+**Choosing the model for B** (written before any score on `dev_hard` and before any model was run)
+
+- Candidates: 2 small models that fit a 4 GB GPU, and 1 or 2 strong open models (30B or larger) on one 96 GB GPU (Google Colab). No paid API.
+- All models get the same prompt, the same JSON format and the same checks. The model name and the server address are read from `config.yaml`.
+- Scores are counted at 0.7 on `dev` and `dev_hard` together. A failure counts as a mistake.
+- Small model: the one with the highest scams caught minus false alarms. If the two are within 2 texts, the one that needs less memory.
+- **The strong model is used only if, compared with the chosen small model, it catches at least 10 points more scams or has at least 10 points
+  fewer false alarms, and is not worse on the other.** With 45 texts per label, 10 points means at least 5 texts.
+- Only the chosen model runs on `test.jsonl` and on the blind set.
 
 **Targets** (Q4 and R6). A method passes only if all of these hold at 0.7:
 

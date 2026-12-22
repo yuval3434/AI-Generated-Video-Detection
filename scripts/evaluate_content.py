@@ -2,7 +2,7 @@
 
     python scripts/evaluate_content.py
 
-Only dev.jsonl for now. test.jsonl is run once, after the settings are locked (see docs/results.md).
+Runs on dev.jsonl and dev_hard.jsonl. test.jsonl is run once, after the settings are locked (see docs/results.md).
 """
 
 import sys
@@ -55,6 +55,7 @@ def flagged(rows: list[dict], limit: float) -> str:
 def category_counts(rows: list[dict]) -> dict[str, tuple[int, int, int]]:
     """For the scam items: {category: (found, expected, extra)}. Optional signs are not counted either way."""
     counts = {}
+    rows = [r for r in rows if r["item"]["categories"] is not None]  # the blind set may have no categories
     for c in CATEGORIES:
         expected = [r for r in rows if c in r["item"]["categories"]]
         others = [r for r in rows if c not in r["item"]["categories"] + r["item"]["optional_categories"]]
@@ -92,9 +93,13 @@ def report(name: str, rows: list[dict]) -> str:
 
 
 def main():
-    items = load(DATA / "dev.jsonl")
+    sets = {name: load(DATA / f"{name}.jsonl") for name in ("dev", "dev_hard")}
     for name, method in METHODS.items():
-        print(report(name, run(method, items)))
+        rows = {set_name: run(method, items) for set_name, items in sets.items()}
+        for set_name, part in rows.items():
+            print(report(f"{name}, {set_name}", part))
+        together = [r for part in rows.values() for r in part]
+        print(report(f"{name}, dev + dev_hard", together).split("  mistakes")[0].rstrip())
         print(f"  R6 script: {'ok' if r6_ok(method) else 'FAILED'}")
 
 

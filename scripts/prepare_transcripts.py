@@ -2,7 +2,7 @@
 
     python scripts/prepare_transcripts.py build my_items.csv blind.jsonl   # hand-written CSV -> JSONL with times
     python scripts/prepare_transcripts.py check blind.jsonl                # format of one file
-    python scripts/prepare_transcripts.py check                            # dev and test: format, counts, near copies, bias
+    python scripts/prepare_transcripts.py check                            # dev, dev_hard, test: format, counts, near copies, bias
 """
 
 import argparse
@@ -25,8 +25,9 @@ HARD_TYPES = ["ad", "charity", "bank_safety", "scam_news", "small_favour", "fina
 STYLES = ["clean", "asr"]
 CHANNELS = ["video", "call"]
 FIELDS = ["id", "label", "type", "core", "hard", "channel", "style", "source", "categories", "optional_categories", "text"]  # CSV
+REQUIRED = ["label", "text"]  # enough for the blind set. dev, dev_hard and test need all fields
 # scam, normal, then at least this many: hard normal, core scam (a celebrity or expert recommends an investment)
-COUNTS = {"dev": (20, 20, 0, 5), "test": (50, 50, 20, 12)}
+COUNTS = {"dev": (20, 20, 0, 5), "dev_hard": (25, 25, 25, 6), "test": (50, 50, 20, 12)}
 MIN_VIDEO = 0.7  # share of each label in each set
 MAX_BIAS = 0.65  # AUROC of text length, number of sentences or style alone
 WORD_SECONDS = 0.4  # about 150 words per minute
@@ -48,6 +49,10 @@ def to_sentences(text: str) -> list[dict]:
     return split_sentences(words)
 
 
+def yes_no(text: str) -> bool | None:
+    return {"yes": True, "no": False, "": None}.get(text.lower(), text)  # anything else is reported by check_items
+
+
 def split_names(text: str) -> list[str]:
     return [name.strip() for name in text.split(";") if name.strip()]
 
@@ -57,17 +62,18 @@ def build(source: Path, target: Path) -> None:
         rows = list(csv.DictReader(f))
     items = []
     for number, row in enumerate(rows, start=2):
-        missing = [field for field in FIELDS if row.get(field) is None]
+        missing = [field for field in REQUIRED if row.get(field) is None]
         if missing:
             raise ValueError(f"{source.name} line {number}: missing columns {missing}")
-        row = {field: row[field].strip() for field in FIELDS}
+        row = {field: (row.get(field) or "").strip() for field in FIELDS}
+        row["label"] = row["label"].lower()
         scam = row["label"] == "scam"
         items.append({
-            "id": row["id"], "label": row["label"], "type": row["type"],
-            "core": row["core"].lower() == "yes", "hard": row["hard"].lower() == "yes",
-            "channel": row["channel"], "style": row["style"], "source": row["source"],
-            "categories": split_names(row["categories"]) if scam else None,
-            "optional_categories": split_names(row["optional_categories"]) if scam else None,
+            "id": row["id"] or f"{target.stem}-{number - 1:02d}", "label": row["label"], "type": row["type"] or None,
+            "core": yes_no(row["core"]), "hard": yes_no(row["hard"]),
+            "channel": row["channel"] or None, "style": row["style"] or None, "source": row["source"] or None,
+            "categories": split_names(row["categories"]) if scam and row["categories"] + row["optional_categories"] else None,
+            "optional_categories": split_names(row["optional_categories"]) if scam and row["categories"] + row["optional_categories"] else None,
             "sentences": to_sentences(row["text"]),
         })
     problems = check_items(items)
@@ -84,8 +90,8 @@ def full_text(item: dict) -> str:
     return " ".join(s["text"] for s in item["sentences"])
 
 
-def check_items(items: list[dict]) -> list[str]:
-    """Return the format problems, empty if there are none."""
+def check_items(items: list[dict], complete: bool = False) -> list[str]:
+    """Return the format problems, empty if there are none. An empty (None) field is a problem only if complete."""
     problems = [f"{id_}: id is used {n} times" for id_, n in Counter(i["id"] for i in items).items() if n > 1]
     for item in items:
         def bad(message):
@@ -95,28 +101,32 @@ def check_items(items: list[dict]) -> list[str]:
             bad("empty id")
         if item["label"] not in ("scam", "normal"):
             bad(f"label {item['label']!r} is not scam or normal")
-        if item["style"] not in STYLES:
+        empty = [f for f in ("type", "core", "hard", "channel", "style", "source") if item[f] is None]
+        if item["label"] == "scam" and not (item["categories"] or item["optional_categories"]):
+            empty.append("categories")
+        if complete and empty:
+            bad(f"empty fields {empty}")
+        for field in ("core", "hard"):
+            if item[field] not in (True, False, None):
+                bad(f"{field} {item[field]!r} is not yes or no")
+        if item["style"] not in [*STYLES, None]:
             bad(f"style {item['style']!r} is not one of {STYLES}")
-        if item["channel"] not in CHANNELS:
+        if item["channel"] not in [*CHANNELS, None]:
             bad(f"channel {item['channel']!r} is not one of {CHANNELS}")
-        if item["core"] and (item["label"], item["type"]) != ("scam", "investment"):
+        if item["core"] and (item["label"] != "scam" or item["type"] not in ("investment", None)):
             bad("core is only for investment scams")
-        if not item["source"]:
-            bad("empty source")
         if item["label"] == "scam":
-            if item["type"] not in SCAM_TYPES:
+            if item["type"] not in [*SCAM_TYPES, None]:
                 bad(f"type {item['type']!r} is not one of {SCAM_TYPES}")
             if item["hard"]:
                 bad("hard is only for normal items")
-            if not item["categories"]:
-                bad("a scam item needs at least one category")
             names = (item["categories"] or []) + (item["optional_categories"] or [])
             for category in names:
                 if category not in CATEGORIES:
                     bad(f"unknown category {category!r}")
             if len(set(names)) < len(names):
                 bad("a category is listed twice")
-        elif item["hard"] != (item["type"] in HARD_TYPES):
+        elif None not in (item["hard"], item["type"]) and item["hard"] != (item["type"] in HARD_TYPES):
             bad(f"hard must be yes for the types {HARD_TYPES}, and only for them")
         if not item["sentences"]:
             bad("no text")
@@ -181,8 +191,8 @@ def summary(name: str, items: list[dict]) -> str:
         group = [i for i in items if i["label"] == label]
         if group:
             lengths = sorted(len(full_text(i).split()) for i in group)
-            lines.append(f"  {label}: {len(group)}, core {sum(i['core'] for i in group)}, "
-                         f"hard {sum(i['hard'] for i in group)}, video {sum(i['channel'] == 'video' for i in group)}, "
+            lines.append(f"  {label}: {len(group)}, core {sum(bool(i['core']) for i in group)}, "
+                         f"hard {sum(bool(i['hard']) for i in group)}, video {sum(i['channel'] == 'video' for i in group)}, "
                          f"asr {sum(i['style'] == 'asr' for i in group)}, "
                          f"words {lengths[0]}-{lengths[-1]} (median {lengths[len(lengths) // 2]}), "
                          f"types {dict(Counter(i['type'] for i in group))}")
@@ -212,7 +222,7 @@ def main():
     else:
         sets = {name: load(DATA / f"{name}.jsonl") for name in COUNTS}
         everything = [i for items in sets.values() for i in items]
-        problems = check_items(everything) + near_copies(everything)
+        problems = check_items(everything, complete=True) + near_copies(everything)
         for name, items in sets.items():
             problems += check_counts(name, items)
             print(summary(name, items))

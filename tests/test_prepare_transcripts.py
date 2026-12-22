@@ -27,14 +27,29 @@ def test_build_adds_times_and_splits_at_pauses(tmp_path):
 
 
 @pytest.mark.parametrize("change", [
-    {"label": "fraud"}, {"type": "lottery"}, {"categories": ""}, {"categories": "money"}, {"hard": "yes"}, {"text": ""},
-    {"style": "messy"}, {"source": ""}, {"text": "word " * 200}, {"label": "normal", "type": "charity", "hard": "no"},
-    {"channel": "phone"}, {"core": "yes"}, {"optional_categories": "secrecy"},
+    {"label": "fraud"}, {"type": "lottery"}, {"categories": "money"}, {"hard": "yes"}, {"text": ""},
+    {"style": "messy"}, {"text": "word " * 200}, {"label": "normal", "type": "charity", "hard": "no"},
+    {"channel": "phone"}, {"hard": "maybe"}, {"core": "yes"}, {"optional_categories": "secrecy"},
 ])
 def test_build_rejects_bad_rows_and_writes_nothing(tmp_path, change):
     with pytest.raises(ValueError):
         p.build(write_csv(tmp_path / "in.csv", ROW | change), tmp_path / "out.jsonl")
     assert not (tmp_path / "out.jsonl").exists()
+
+
+def test_only_label_and_text_are_required(tmp_path):
+    (tmp_path / "in.csv").write_text('label,text\nScam,"Send it to me, please."\nnormal,Good morning.\n', encoding="utf-8")
+    p.build(tmp_path / "in.csv", tmp_path / "blind.jsonl")
+    items = p.load(tmp_path / "blind.jsonl")
+    assert [(i["id"], i["label"], i["categories"], i["core"]) for i in items] == [
+        ("blind-01", "scam", None, None), ("blind-02", "normal", None, None)]
+    assert p.check_items(items) == [] and len(p.check_items(items, complete=True)) == 2
+
+
+@pytest.mark.parametrize("change", [{"text": ""}, {"label": ""}])
+def test_label_and_text_cannot_be_empty(tmp_path, change):
+    with pytest.raises(ValueError):
+        p.build(write_csv(tmp_path / "in.csv", ROW | change), tmp_path / "out.jsonl")
 
 
 def test_near_copies_are_found():
@@ -49,6 +64,6 @@ def test_near_copies_are_found():
 def test_committed_sets_are_valid():
     sets = {name: p.load(p.DATA / f"{name}.jsonl") for name in p.COUNTS}
     everything = [i for items in sets.values() for i in items]
-    assert p.check_items(everything) == [] and p.near_copies(everything) == []
+    assert p.check_items(everything, complete=True) == [] and p.near_copies(everything) == []
     assert all(score < p.MAX_BIAS for items in sets.values() for score in p.bias(items).values())
     assert [problem for name, items in sets.items() for problem in p.check_counts(name, items)] == []

@@ -5,10 +5,11 @@ Short texts, scam and normal, for testing the scam signs (R6 and Q4 in `docs/03_
 | File | Scam | Normal | Use |
 | --- | --- | --- | --- |
 | `dev.jsonl` | 20 (5 core) | 20 (12 hard) | Writing keywords and prompts, choosing settings |
+| `dev_hard.jsonl` | 25 (8 core) | 25 (25 hard) | Choosing the model. Subtle scams (no obvious phrases, slow trust building, implied requests) and hard normal texts. Keywords are not tuned on it |
 | `test.jsonl` | 50 (13 core) | 50 (32 hard) | Run once, after the settings are locked |
 | `blind.jsonl` | about 15 | about 15 | Written by hand by the team. Added only after the settings are locked, reported separately |
 
-**All dev and test texts were written by an AI assistant (Claude), not taken from real videos.** People and brands in them are
+**All dev, dev_hard and test texts were written by an AI assistant (Claude), not taken from real videos.** People and brands in them are
 invented (any match with a real person is by chance), except for well-known organizations that scammers often pretend to be (for example Microsoft or Medicare).
 
 Check the files: `python scripts/prepare_transcripts.py check`
@@ -27,7 +28,7 @@ One JSON object per line:
 | `channel` | `video`: a person talks to the camera or leaves a recorded message. `call`: a live conversation, only one side is heard. At least 70% of each label is `video` |
 | `style` | `clean`, or `asr`: looks like real speech-to-text (missing punctuation, filler words, a few misheard words) |
 | `source` | Source type, see below |
-| `categories` | The signs we expect to be found. `null` for normal texts: a real charity also asks for money, so signs there are not mistakes by themselves |
+| `categories` | The signs we expect to be found. In `dev_hard` most signs are only implied, so this list can be empty. `null` for normal texts: a real charity also asks for money, so signs there are not mistakes by themselves |
 | `optional_categories` | Signs that are only implied. Finding one is not a mistake, and missing one is not a mistake. `null` for normal texts |
 | `sentences` | `[{"start", "end", "text"}]`, like the output of `utils/transcriber.py` |
 
@@ -66,25 +67,24 @@ About 30 texts written by hand, so that we also test on texts that the author of
 
 **Rules**
 
-- About 15 scam and 15 normal. At least 4 of the scams core, and at least 6 of the normal ones hard. At least 70% of each label `video`. About a third in `asr` style.
-- Write them yourselves, without an AI tool, and without reading `dev.jsonl` or `test.jsonl` first. Real scams you have seen are the best source; remove names and numbers.
+- About 15 scam and 15 normal, mostly a person talking to the camera. Please include some celebrity or expert investment scams, and normal texts that are easy to mistake for a scam.
+- Write them yourselves, without an AI tool, and without reading the other files in this folder first. Real scams you have seen are the best source; remove names and numbers.
 - 15 to 140 words each. The app accepts up to 60 seconds.
 - **Keep the file outside the project folder, and do not push it or paste it into a chat, until the settings are locked in a commit.**
 
-**How to write it:** a CSV file (Excel: save as "CSV UTF-8") with these columns. The times are added by the script.
+**How to write it:** a CSV file (Excel: save as "CSV UTF-8") with two columns. The script adds the times and the ids.
 
 ```csv
-id,label,type,core,hard,channel,style,source,categories,optional_categories,text
-blind-01,scam,romance,no,no,video,clean,own,request for money; secrecy,urgency,"Write the text here. Use normal punctuation."
-blind-02,normal,charity,no,yes,video,asr,own,,,"um write it without punctuation | and put a line like this where the speaker pauses"
+label,text
+scam,"Write the text here. Use normal punctuation."
+normal,"um or write it like speech to text | and put a line like this where the speaker pauses"
 ```
 
-- `id`: `blind-01`, `blind-02` and so on, in mixed order.
-- `core`, `hard`: `yes` or `no`. `hard` is `yes` exactly when the type is one of the hard types above.
-- `channel`: `video` or `call`.
-- `source`: `own`, `real` (based on a scam you saw or received), or a link.
-- `categories`, `optional_categories`: exact names from the table above, separated by `;`. Empty for normal texts.
-- `text`: in quotes. `|` = a pause of more than one second.
+- `label`: `scam` or `normal`. Mix the order.
+- `text`: in quotes. `|` = a pause of more than one second (optional).
+
+The other columns (`id`, `type`, `core`, `hard`, `channel`, `style`, `source`, `categories`, `optional_categories`) are optional.
+They are filled in after the settings are locked, and before the blind set is scored, so the scores cannot influence them.
 
 Check the file on your own computer. The script prints only counts and format errors, not the texts:
 
@@ -101,6 +101,7 @@ Simple properties must not give the label away. AUROC of each one alone (0.5 = n
 | Set | Number of words | Number of sentences | `asr` style | `call` |
 | --- | --- | --- | --- | --- |
 | dev | 0.53 | 0.57 | 0.50 | 0.50 |
+| dev_hard | 0.52 | 0.57 | 0.52 | 0.50 |
 | test | 0.57 | 0.50 | 0.52 | 0.52 |
 
 ## Limits
