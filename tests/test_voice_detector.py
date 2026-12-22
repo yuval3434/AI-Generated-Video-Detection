@@ -13,6 +13,10 @@ def test_split_chunks_skips_silence_and_short_leftover():
     assert [len(c) for c in split_chunks(samples, 4)] == [4 * SAMPLE_RATE] * 2
 
 
+def test_quiet_recording_is_not_silence():
+    assert len(split_chunks(np.concatenate([TONE, TONE]) * 0.003, 4)) == 2  # like the quiet FLEURS clips
+
+
 @pytest.fixture
 def detector(monkeypatch):
     """A VoiceDetector without a model: every chunk gets the next score from the list."""

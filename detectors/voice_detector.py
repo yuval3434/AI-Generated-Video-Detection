@@ -22,7 +22,10 @@ MODELS = {
         "fake_label": "fake", "revision": "de3cde5a29c449bb5268814e421b46bf6ebdcd72", "remote_code": False},
 }
 DEFAULT_MODEL = "Modotte/AIRealNet-Audio"
-SILENCE_RMS = 0.01  # chunks quieter than this (about -40 dBFS) are skipped
+# A chunk is silent if it is much quieter than the loudest chunk of the same file (speech can be recorded very
+# quietly, so a fixed level alone drops real speech), or below a tiny absolute level (about -70 dBFS).
+SILENCE_RATIO = 0.1
+SILENCE_RMS = 0.0003
 MIN_CHUNK_SEC = 1.0  # a shorter leftover at the end is skipped
 
 
@@ -36,7 +39,10 @@ def split_chunks(samples: np.ndarray, chunk_sec: float) -> list[np.ndarray]:
     """Cut the audio into chunks and drop silent ones. This checks loudness only, so music is kept too."""
     size = int(chunk_sec * SAMPLE_RATE)
     chunks = [samples[i:i + size] for i in range(0, len(samples), size)]
-    return [c for c in chunks if len(c) >= MIN_CHUNK_SEC * SAMPLE_RATE and np.sqrt(np.mean(c ** 2)) >= SILENCE_RMS]
+    chunks = [c for c in chunks if len(c) >= MIN_CHUNK_SEC * SAMPLE_RATE]
+    loudness = [np.sqrt(np.mean(c ** 2)) for c in chunks]
+    threshold = max(SILENCE_RMS, SILENCE_RATIO * max(loudness, default=0))
+    return [c for c, rms in zip(chunks, loudness) if rms >= threshold]
 
 
 class VoiceDetector:
