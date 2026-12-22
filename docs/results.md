@@ -3,6 +3,30 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
+## 2026-12-12 - New default: GenD_PE_L
+
+The default model (`gend.model` in `config.yaml`) changed from `GenD_CLIP_L_14` to `GenD_PE_L`, based on the comparison below.
+Rerun with the new default and no `--model` flag:
+
+```bat
+python scripts/evaluate.py --detector gend
+```
+
+| Default model | AUROC | Accuracy @ 0.5 | Accuracy @ 0.4/0.6 (decided) | Uncertain | Real labelled Likely fake | Fake labelled Likely real | Time / video |
+|---|---|---|---|---|---|---|---|
+| `GenD_CLIP_L_14` (before) | 0.883 | 0.783 | 0.849 (86 videos) | 20 (10 real, 10 fake) | 12 of 53 | 1 of 53 | 1.35 s |
+| `GenD_PE_L` (now) | **0.957** | **0.868** | **0.889** (99 videos) | 7 (7 real, 0 fake) | **9 of 53** | 2 of 53 | 1.08 s |
+
+The scores are identical to the `--model yermandy/GenD_PE_L` run below; only the timing differs between runs.
+
+What changes for the team:
+- `prob` values from `GenDDetector()` are different now, so labels in the dashboard can change for the same video.
+  Real videos get much lower scores (median 0.081 instead of 0.359).
+- First run downloads the PE weights (GenD_PE_L plus the timm `vit_pe_core_large_patch14_336` backbone).
+- Loading prints many `copying from a non-meta parameter ... is a no-op` warnings. They are harmless: all 310 weight tensors
+  are loaded from the GenD_PE_L checkpoint (checked against the file, none missing or different).
+- To go back to CLIP, set `gend.model: yermandy/GenD_CLIP_L_14` in `config.yaml`.
+
 ## 2026-12-12 - GenD models on SDFVD
 
 **Setup**
@@ -21,7 +45,7 @@ python scripts/evaluate.py --detector gend --model yermandy/GenD_DINOv3_L
 
 | Model | AUROC | Accuracy @ 0.5 | Accuracy @ 0.4/0.6 (decided) | Uncertain | Real labelled Likely fake | Fake labelled Likely real | Time / video |
 |---|---|---|---|---|---|---|---|
-| `GenD_CLIP_L_14` (current default) | 0.883 | 0.783 | 0.849 (86 videos) | 20 (10 real, 10 fake) | 12 of 53 | 1 of 53 | 1.35 s |
+| `GenD_CLIP_L_14` (default until the change above) | 0.883 | 0.783 | 0.849 (86 videos) | 20 (10 real, 10 fake) | 12 of 53 | 1 of 53 | 1.35 s |
 | `GenD_CLIP_L_14`, Doran's run (Mac M2, CPU) | 0.892 | 0.792 | 0.841 (88 videos) | 18 (10 real, 8 fake) | 12 of 53 | 2 of 53 | 2.34 s |
 | `GenD_PE_L` | **0.957** | **0.868** | **0.889** (99 videos) | 7 (7 real, 0 fake) | **9 of 53** | 2 of 53 | 1.36 s |
 | `GenD_DINOv3_L` | not run | | | | | | |
@@ -35,7 +59,7 @@ Doran's note: at 0.5, 13 real videos were called fake and 9 fake videos were cal
 
 **Aggregation** (`scripts/compare_aggregation.py`, AUROC on the same runs, no model rerun):
 
-| Model | mean (current) | median | trimmed mean 10% | max |
+| Model | mean (used) | median | trimmed mean 10% | max |
 |---|---|---|---|---|
 | `GenD_CLIP_L_14` | 0.883 | 0.878 | 0.883 | 0.871 |
 | `GenD_CLIP_L_14`, Doran's run (Mac M2, CPU) | 0.892 | 0.883 | 0.892 | 0.866 |

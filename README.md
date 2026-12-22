@@ -80,7 +80,8 @@ Try it on one video:
 python scripts/test_gend.py path\to\video.mp4
 ```
 
-TODO (model team): add results, the model choice (`GenD_CLIP_L_14` or `GenD_PE_L`) and any fine-tuning here.
+Default model: `yermandy/GenD_PE_L` (AUROC 0.957 on SDFVD, see [docs/results.md](docs/results.md)). It is set in `config.yaml` (`gend.model`).
+Use another one with `--model`, e.g. `python scripts/test_gend.py video.mp4 --model yermandy/GenD_CLIP_L_14`.
 
 ## Run the evaluation
 

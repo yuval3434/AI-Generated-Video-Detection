@@ -141,7 +141,8 @@ def main():
         sys.exit(f"No videos found in {args.data}/real or {args.data}/fake")
 
     detector = load_detector(args.detector, args.model)
-    title = f"{args.detector} ({args.model})" if args.model else args.detector
+    model = args.model or getattr(detector, "model_id", None)  # e.g. the GenD default from config.yaml
+    title = f"{args.detector} ({model})" if model else args.detector
     rows = []
     for i, (path, label) in enumerate(videos, 1):
         result = detector.predict(str(path))
@@ -159,7 +160,7 @@ def main():
 
     # Save CSV and histogram
     args.out.mkdir(parents=True, exist_ok=True)
-    model_tag = f"_{args.model.split('/')[-1]}" if args.model else ""  # e.g. gend_GenD_PE_L_2026-12-12.csv
+    model_tag = f"_{model.split('/')[-1]}" if model else ""  # e.g. gend_GenD_PE_L_2026-12-12.csv
     name = f"{args.detector}{model_tag}_{date.today().isoformat()}"
     csv_path = args.out / f"{name}.csv"
     with open(csv_path, "w", newline="") as f:
