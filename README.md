@@ -81,6 +81,11 @@ python scripts/test_gend.py path\to\video.mp4
 ```
 
 Default model: `yermandy/GenD_PE_L` (AUROC 0.957 on SDFVD, see [docs/results.md](docs/results.md)). It is set in `config.yaml` (`gend.model`).
+
+> **Limitation:** 0.957 is for good quality files. Compression hides fakes from this model: on 40 re-encoded SDFVD videos the AUROC dropped
+> from 0.997 to about 0.7, and half of the fakes scored as Likely real in the moderate version. A "Likely real" result on a video that was
+> sent through a messaging app is not reliable until this is tested on real files.
+
 Use another one with `--model`, e.g. `python scripts/test_gend.py video.mp4 --model yermandy/GenD_CLIP_L_14`.
 
 ## Run the evaluation
@@ -149,6 +154,8 @@ the dummy detector output format, and the evaluation metrics on a fake CSV.
 | `scripts/test_gend.py` | Runs GenD on one video |
 | `scripts/compare_aggregation.py` | Compares mean / median / trimmed mean / max of the per-frame scores from an evaluation CSV |
 | `scripts/compare_ensemble.py` | Compares single GenD models with averages of their scores, from the latest evaluation CSVs |
+| `scripts/analyze_false_alarms.py` | Contact sheets and measurements of real videos labelled Likely fake, against the lowest-scoring ones |
+| `scripts/degradation_experiment.py` | Scores downscaled and compressed versions of SDFVD videos, to see how video quality changes the results |
 | `scripts/prepare_sdfvd.py` | Copies the SDFVD download into `data/real` and `data/fake` |
 | `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |
 | `results/` | Evaluation output (CSV and PNG), not in git. Summary in [docs/results.md](docs/results.md) |
