@@ -1,44 +1,36 @@
-"""Audio helpers for the voice check."""
+"""Audio helper: get the sound out of a video or audio file."""
 
 import os
 import subprocess
-import tempfile
-import wave
 
 import imageio_ffmpeg
 import numpy as np
 
-SAMPLE_RATE = 16000  # both voice models expect 16 kHz mono
+SAMPLE_RATE = 16000
 
 
-def extract_audio(video_path: str) -> str | None:
-    """Save the audio as a temporary 16 kHz mono wav and return its path (the caller deletes it).
+def extract_audio(video_path: str) -> np.ndarray | None:
+    """Return the first audio track as 16 kHz mono float32 samples (-1 to 1), or None if there is no audio track.
 
-    Works on video and audio files. Returns None if the file has no audio track.
+    Raises FileNotFoundError if the file is missing and ValueError if it can't be read.
     """
-    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()  # bundled ffmpeg, no system install needed
     if not os.path.isfile(video_path):
-        raise FileNotFoundError(f"File not found: {video_path}")
-
-    info = subprocess.run([ffmpeg, "-hide_banner", "-i", video_path], capture_output=True).stderr
-    if b"Stream #" not in info:
-        raise ValueError(f"Not a readable video or audio file: {video_path}")
-    if b"Audio:" not in info:
-        return None
-
-    fd, wav_path = tempfile.mkstemp(suffix=".wav")
-    os.close(fd)
-    command = [ffmpeg, "-y", "-i", video_path, "-map", "0:a:0", "-ac", "1", "-ar", str(SAMPLE_RATE),
-               "-c:a", "pcm_s16le", wav_path]
-    result = subprocess.run(command, capture_output=True)
+        raise FileNotFoundError("The file was not found.")
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()  # bundled ffmpeg, no system install needed
+    try:
+        info = subprocess.run([ffmpeg, "-hide_banner", "-i", video_path], capture_output=True, timeout=30).stderr
+        if b"Stream #" not in info:
+            raise ValueError("The file is not a readable video or audio file.")
+        if b"Audio:" not in info:
+            return None
+        # 0:a:0 = first audio track. iPhone videos can have a second one in a format ffmpeg may not decode.
+        result = subprocess.run(
+            [ffmpeg, "-loglevel", "error", "-i", video_path, "-map", "0:a:0",
+             "-ac", "1", "-ar", str(SAMPLE_RATE), "-f", "f32le", "-"],
+            capture_output=True, timeout=120,
+        )
+    except subprocess.TimeoutExpired:
+        raise ValueError("Reading the audio took too long.") from None
     if result.returncode != 0:
-        os.remove(wav_path)
-        raise ValueError(f"Could not extract audio from: {video_path}")
-    return wav_path
-
-
-def read_wav(wav_path: str) -> np.ndarray:
-    """Read a wav made by extract_audio as float32 samples between -1 and 1."""
-    with wave.open(wav_path, "rb") as f:
-        samples = np.frombuffer(f.readframes(f.getnframes()), dtype=np.int16)
-    return samples.astype(np.float32) / 32768
+        raise ValueError("Could not read the audio from the file.")
+    return np.frombuffer(result.stdout, np.float32)

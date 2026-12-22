@@ -51,5 +51,8 @@ test_videos/
 # SDFVD download (scripts/prepare_sdfvd.py copies it into data/real and data/fake)
 data/sdfvd/
 
+# Copies downloaded from WhatsApp (scripts/match_whatsapp.py)
+data/whatsapp/
+
 # Evaluation output (summary goes to docs/results.md)
 results/

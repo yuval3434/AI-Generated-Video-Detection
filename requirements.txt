@@ -18,6 +18,9 @@ onnxruntime-gpu==1.21.0; sys_platform != "darwin"  # RetinaFace face detector (f
 onnxruntime==1.21.0; sys_platform == "darwin"  # macOS has no onnxruntime-gpu build; CPU version instead
 timm  # only needed for the yermandy/GenD_PE_L alternative
 
+# Speech to text (utils/transcriber.py)
+faster-whisper
+
 # Evaluation (scripts/evaluate.py)
 scikit-learn
 matplotlib

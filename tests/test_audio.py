@@ -1,33 +1,23 @@
-import os
 import subprocess
-import wave
 
 import imageio_ffmpeg
+import numpy as np
 import pytest
 
-from utils.audio import extract_audio, read_wav
+from utils.audio import SAMPLE_RATE, extract_audio
 
 
-@pytest.fixture
-def tiny_video_with_audio(tiny_video, tmp_path):
-    """The tiny 3-second video plus a 440 Hz stereo tone at 44.1 kHz."""
-    path = tmp_path / "tiny_audio.mp4"
-    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-i", tiny_video,
-                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=3",
-                    "-ac", "2", "-c:v", "copy", "-c:a", "aac", str(path)], check=True, capture_output=True)
-    return str(path)
+def test_audio_is_16khz_mono(tiny_video, tmp_path):
+    path = str(tmp_path / "sound.mp4")
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-i", tiny_video,
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=3", "-ac", "2", path], check=True)
+    audio = extract_audio(path)
+    assert audio.dtype == np.float32 and audio.ndim == 1
+    assert abs(len(audio) / SAMPLE_RATE - 3) < 0.2
+    assert 0.05 < np.abs(audio).max() <= 1  # the tone is there, not silence
 
 
-def test_extracts_mono_16khz(tiny_video_with_audio):
-    wav_path = extract_audio(tiny_video_with_audio)
-    with wave.open(wav_path) as f:
-        assert (f.getnchannels(), f.getframerate()) == (1, 16000)
-        assert f.getnframes() / f.getframerate() == pytest.approx(3, abs=0.1)
-    assert abs(read_wav(wav_path)).max() > 0.05  # the tone is there, not silence
-    os.remove(wav_path)
-
-
-def test_video_without_audio_returns_none(tiny_video):
+def test_no_audio_track_returns_none(tiny_video):
     assert extract_audio(tiny_video) is None
 
 

@@ -18,19 +18,17 @@ def test_quiet_recording_is_not_silence():
 
 
 @pytest.fixture
-def detector(monkeypatch):
+def detector():
     """A VoiceDetector without a model: every chunk gets the next score from the list."""
     d = VoiceDetector.__new__(VoiceDetector)
     d.model_id, d.chunk_sec = "test", 4.0
     scores = iter([0.2, 0.8])
     d.fake_prob = lambda chunk: next(scores)
-    monkeypatch.setattr("detectors.voice_detector.extract_audio", lambda path: path)
-    monkeypatch.setattr("detectors.voice_detector.os.remove", lambda path: None)
     return d
 
 
 def test_prob_is_mean_of_chunks(detector, monkeypatch):
-    monkeypatch.setattr("detectors.voice_detector.read_wav", lambda path: np.concatenate([TONE, TONE]))
+    monkeypatch.setattr("detectors.voice_detector.extract_audio", lambda path: np.concatenate([TONE, TONE]))
     result = detector.predict("x.wav")
     assert set(result) == {"prob", "per_chunk", "chunk_sec", "time_sec", "model"}
     assert result["per_chunk"] == [0.2, 0.8]
@@ -38,7 +36,7 @@ def test_prob_is_mean_of_chunks(detector, monkeypatch):
 
 
 def test_silence_gives_none(detector, monkeypatch):
-    monkeypatch.setattr("detectors.voice_detector.read_wav", lambda path: SILENCE)
+    monkeypatch.setattr("detectors.voice_detector.extract_audio", lambda path: SILENCE)
     assert detector.predict("x.wav")["prob"] is None
 
 

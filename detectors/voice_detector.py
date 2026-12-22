@@ -3,14 +3,13 @@
 Standalone for now. To be wrapped by the shared Check interface once that is on main.
 """
 
-import os
 import time
 
 import numpy as np
 import torch
 from transformers import AutoFeatureExtractor, AutoModelForAudioClassification
 
-from utils.audio import SAMPLE_RATE, extract_audio, read_wav
+from utils.audio import SAMPLE_RATE, extract_audio
 
 # fake_label comes from each model's config.json. Both models have fake = 0, real = 1 (the opposite of our labels).
 # Revisions are pinned so an update on Hugging Face cannot change our results. AIRealNet also runs Python code
@@ -64,13 +63,8 @@ class VoiceDetector:
     def predict(self, audio_or_video_path: str) -> dict:
         """prob: 0-1 (1 = fake), mean over the chunks. None if there is no audio track or only silence."""
         start = time.perf_counter()
-        wav_path = extract_audio(audio_or_video_path)
-        per_chunk = []
-        if wav_path:
-            try:
-                per_chunk = [self.fake_prob(c) for c in split_chunks(read_wav(wav_path), self.chunk_sec)]
-            finally:
-                os.remove(wav_path)
+        samples = extract_audio(audio_or_video_path)
+        per_chunk = [] if samples is None else [self.fake_prob(c) for c in split_chunks(samples, self.chunk_sec)]
         return {
             "prob": float(np.mean(per_chunk)) if per_chunk else None,
             "per_chunk": per_chunk,

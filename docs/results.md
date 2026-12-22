@@ -46,6 +46,188 @@ We checked that the labels follow its config (0 = fake) and that all weights loa
 - Small test: one voice, one cloning tool, 3 real recordings. The chunk length was chosen on the same clips it is reported on.
 - In-the-Wild is public and the training sets of both models are not listed, so some clips may have been in the training data.
 
+## 2026-12-22 - Does combining PE_L and CLIP help under compression?
+
+This reopens the "`GenD_PE_L` alone" decision below, because compression is new evidence. No model is rerun: the saved scores are combined.
+
+**Decision rule** (written before combining the scores of the compressed files). A combination is a candidate only if both hold:
+
+- a) on all 106 clean videos, the lower end of the 95% interval of the AUROC difference to PE is above -0.03, and
+- b) on "moderate", the whole 95% interval of the difference is above 0.
+
+Intervals resample real/fake pairs together. A candidate still needs confirmation on another dataset before the default changes.
+
+Part a was not blind: these two clean intervals had already been computed while rechecking the earlier decision with pairs
+(plain mean -0.028 to 0.006, 0.7 * PE + 0.3 * CLIP -0.015 to 0.006). Part b had not been computed.
+
+**Results** (`python scripts/degradation_experiment.py --combine`)
+
+| Videos | Option | AUROC | Real > 0.6 | Fake < 0.4 | AUROC - PE (95%) |
+|---|---|---|---|---|---|
+| clean, all videos | PE | 0.957 | 9 of 53 | 2 of 53 | - |
+| clean, all videos | CLIP | 0.883 | 12 of 53 | 1 of 53 | -0.074 (-0.121 to -0.027) |
+| clean, all videos | mean PE+CLIP | 0.947 | 8 of 53 | 0 of 53 | -0.010 (-0.028 to +0.006) |
+| clean, all videos | 0.7*PE + 0.3*CLIP | 0.953 | 9 of 53 | 0 of 53 | -0.004 (-0.015 to +0.006) |
+| control | PE | 0.997 | 0 of 20 | 0 of 20 | - |
+| control | CLIP | 0.932 | 1 of 20 | 1 of 20 | -0.065 (-0.135 to -0.010) |
+| control | mean PE+CLIP | 1.000 | 0 of 20 | 0 of 20 | +0.003 (+0.000 to +0.015) |
+| control | 0.7*PE + 0.3*CLIP | 1.000 | 0 of 20 | 0 of 20 | +0.003 (+0.000 to +0.015) |
+| downscaled | PE | 0.853 | 8 of 20 | 0 of 20 | - |
+| downscaled | CLIP | 0.895 | 2 of 20 | 2 of 20 | +0.042 (-0.047 to +0.142) |
+| downscaled | mean PE+CLIP | 0.932 | 5 of 20 | 1 of 20 | +0.080 (-0.005 to +0.168) |
+| downscaled | 0.7*PE + 0.3*CLIP | 0.907 | 6 of 20 | 0 of 20 | +0.055 (-0.010 to +0.128) |
+| compressed | PE | 0.672 | 2 of 20 | 13 of 20 | - |
+| compressed | CLIP | 0.905 | 0 of 20 | 8 of 20 | +0.233 (+0.105 to +0.340) |
+| compressed | mean PE+CLIP | 0.815 | 0 of 20 | 12 of 20 | +0.142 (+0.060 to +0.227) |
+| compressed | 0.7*PE + 0.3*CLIP | 0.757 | 1 of 20 | 13 of 20 | +0.085 (+0.025 to +0.158) |
+| downscaled + compressed | PE | 0.570 | 8 of 20 | 4 of 20 | - |
+| downscaled + compressed | CLIP | 0.728 | 15 of 20 | 0 of 20 | +0.158 (+0.062 to +0.258) |
+| downscaled + compressed | mean PE+CLIP | 0.665 | 11 of 20 | 1 of 20 | +0.095 (+0.030 to +0.167) |
+| downscaled + compressed | 0.7*PE + 0.3*CLIP | 0.625 | 9 of 20 | 3 of 20 | +0.055 (+0.015 to +0.107) |
+| moderate | PE | 0.700 | 4 of 20 | 10 of 20 | - |
+| moderate | CLIP | 0.840 | 1 of 20 | 4 of 20 | +0.140 (+0.052 to +0.240) |
+| moderate | mean PE+CLIP | 0.802 | 1 of 20 | 7 of 20 | +0.103 (+0.045 to +0.158) |
+| moderate | 0.7*PE + 0.3*CLIP | 0.762 | 1 of 20 | 10 of 20 | +0.062 (+0.025 to +0.110) |
+
+| Combination | a) clean, lower end (above -0.03) | b) moderate, lower end (above 0) | Result |
+|---|---|---|---|
+| mean PE+CLIP | -0.028 | +0.045 | **candidate** |
+| 0.7*PE + 0.3*CLIP | -0.015 | +0.025 | **candidate** |
+
+**Decision: both combinations are candidates. The default stays `GenD_PE_L`** until one is confirmed on another dataset.
+
+**Takeaways**
+- Both improve the AUROC in all three compressed versions. The plain mean gains more than 0.7 / 0.3 there, but passes part a only
+  narrowly (lower end -0.030 to -0.027 over 20 random seeds, all above the limit before rounding).
+- **Neither fixes missed fakes at the current thresholds.** In moderate, fakes scored as Likely real go from 10 of 20 to 7 (plain mean) or
+  stay at 10 (0.7 / 0.3). In compressed they go from 13 to 12, or stay at 13. The gain is in the ranking, not yet in the dashboard labels.
+- CLIP alone has a higher AUROC than both combinations in every compressed version, but is clearly worse on clean videos (0.883).
+- A combination runs two models, so it needs about twice the time and more GPU memory.
+
+**Limits:** the 40 videos are part of the 106 clean ones, and all come from one dataset and one face-swap tool. The WhatsApp test is not run yet,
+so we do not know how close "moderate" is to a real messaging app.
+
+## 2026-12-22 - Do CLIP and DINOv3 survive compression better than PE_L?
+
+`GenD_PE_L` was chosen on clean video only. Here `GenD_CLIP_L_14` and `GenD_DINOv3_L` score the same 200 files as in the section below
+(40 videos, five versions). A test on files really sent through WhatsApp is prepared but not run yet (see below).
+
+**SDFVD videos come in pairs.** Every fake `vsN` is a face swap of the real clip `vN`: all 53 pairs, so 20 pairs among these 40 videos.
+Found by comparing whole frames: for each fake, the nearest real clip has the same number and the next one is much further away.
+Real and fake videos are therefore not independent, and the bootstrap here resamples each pair together.
+
+**Decision rule** (written before the other two models scored any of these files)
+
+- A model is a candidate to replace `GenD_PE_L` only if the 95% interval of the paired AUROC difference (model - PE) is entirely above 0
+  in the moderate version **and** on the WhatsApp copies. Until the WhatsApp copies are scored, no model can pass.
+- Even then the default does not change without a second dataset.
+- The shift between the control and the original files is reported for each model. The files are fixed, so it does not stop the run.
+
+**Results** (20 real and 20 fake videos per version, `python scripts/degradation_experiment.py --compare`)
+
+| Version | Model | AUROC | Real > 0.6 | Fake < 0.4 | AUROC - PE (95%) |
+|---|---|---|---|---|---|
+| control | `GenD_PE_L` | **0.997** | 0 | 0 | - |
+| control | `GenD_CLIP_L_14` | 0.932 | 1 | 1 | -0.065 (-0.135 to -0.010) |
+| control | `GenD_DINOv3_L` | 0.945 | 0 | 6 | -0.052 (-0.103 to -0.007) |
+| downscaled | `GenD_PE_L` | 0.853 | 8 | 0 | - |
+| downscaled | `GenD_CLIP_L_14` | 0.895 | 2 | 2 | +0.042 (-0.047 to +0.142) |
+| downscaled | `GenD_DINOv3_L` | **0.905** | 1 | 6 | +0.052 (-0.060 to +0.148) |
+| compressed | `GenD_PE_L` | 0.672 | 2 | 13 | - |
+| compressed | `GenD_CLIP_L_14` | **0.905** | 0 | 8 | **+0.233 (+0.105 to +0.340)** |
+| compressed | `GenD_DINOv3_L` | 0.742 | 1 | 13 | +0.070 (-0.032 to +0.192) |
+| downscaled + compressed | `GenD_PE_L` | 0.570 | 8 | 4 | - |
+| downscaled + compressed | `GenD_CLIP_L_14` | **0.728** | 15 | 0 | **+0.158 (+0.062 to +0.258)** |
+| downscaled + compressed | `GenD_DINOv3_L` | 0.527 | 7 | 8 | -0.042 (-0.167 to +0.083) |
+| moderate | `GenD_PE_L` | 0.700 | 4 | 10 | - |
+| moderate | `GenD_CLIP_L_14` | **0.840** | 1 | 4 | **+0.140 (+0.052 to +0.240)** |
+| moderate | `GenD_DINOv3_L` | 0.623 | 2 | 12 | -0.077 (-0.175 to +0.040) |
+
+Control - original median `prob`, real / fake: PE +0.001 / -0.034, CLIP +0.004 / -0.027, DINOv3 0.000 / +0.004.
+
+**Decision: the default stays `GenD_PE_L` for now.** `GenD_CLIP_L_14` meets the moderate half of the rule; the WhatsApp half is not tested.
+`GenD_DINOv3_L` does not meet it.
+
+**Takeaways**
+- PE is the best model on good files and loses the most under compression. CLIP is worse on good files but better in all three compressed versions.
+- CLIP is not immune: it still scores 8 of 20 fakes as Likely real in the compressed version, and 15 of 20 real videos as Likely fake in
+  the strongest one.
+
+**The WhatsApp test is prepared but not run yet, so we do not know how close our compressed versions are to real messaging apps.**
+`scripts/match_whatsapp.py --prepare` creates the folders to send, and the script matches the downloaded copies to the originals by their
+frames. On the 200 files above it matched all of them correctly and stopped all 200 when given the wrong label.
+
+The pairs do not change the earlier decision on combining models: resampling pairs, the AUROC difference of 0.7 * PE + 0.3 * CLIP to PE is
+-0.015 to 0.006, the same as before.
+
+## 2026-12-22 - Does lower video quality cause GenD_PE_L errors?
+
+**Hypotheses** (from the 9 real SDFVD videos labelled Likely fake): small faces and video compression raise the score of real videos.
+
+**Setup.** All SDFVD videos with a median face height above 300 px: 20 real and 20 fake. Each is re-encoded (H.264) in five versions:
+
+| Version | Face height | CRF |
+|---|---|---|
+| control | original | 12 |
+| downscaled | about 150 px | 12 |
+| compressed | original | 40 |
+| downscaled + compressed | about 150 px | 40 |
+| moderate (reported separately) | about 150 px | 30 |
+
+**Rules** (written before encoding or scoring anything). All changes are paired, version - control, with a 95% bootstrap interval.
+
+- **A hypothesis about real videos is supported** in a version if the median change of `prob` is at least +0.10 with the whole interval
+  above 0, or if at least 6 of 20 real videos score above 0.6. *Small faces* is judged on "downscaled", *compression* on "compressed".
+- If only "downscaled + compressed" meets the rule, the two act together and neither is enough alone.
+- If none of the three meets it, the experiment does not support the hypotheses.
+- **"Degradation hides fakes" is supported** in a version if at least 4 of 20 fakes drop below 0.6, or if the median change is -0.10 or lower
+  with the whole interval below 0.
+- **Sanity check:** if the control moves the median `prob` of the real or the fake videos by more than 0.05 from the original files, stop.
+
+Known in advance: on the original files these 40 videos are separated perfectly (AUROC 1.0, no real above 0.6, no fake below 0.6),
+so AUROC can only drop and the fake scores have almost no room to rise. Downscaling tests resolution, not filming from far away or motion.
+
+**Results** (`python scripts/degradation_experiment.py`, RTX 3050 Laptop GPU). Sanity check passed: the control moved the median by
++0.001 for real and -0.034 for fake videos. A face was found in the same number of frames in every version.
+
+| Version | Median `prob` real | Median `prob` fake | AUROC | Real > 0.6 | Fake < 0.6 | Fake < 0.4 | Change real (95%) | Change fake (95%) | Sharpness at 224, real / fake |
+|---|---|---|---|---|---|---|---|---|---|
+| control | 0.034 | 0.904 | 0.997 | 0 of 20 | 1 of 20 | 0 of 20 | - | - | 206 / 139 |
+| downscaled | 0.319 | 0.929 | 0.853 | 8 of 20 | 1 of 20 | 0 of 20 | +0.242 (+0.039 to +0.464) | +0.004 (-0.066 to +0.044) | 92 / 77 |
+| compressed | 0.060 | 0.249 | 0.672 | 2 of 20 | 17 of 20 | 13 of 20 | +0.001 (-0.003 to +0.044) | -0.582 (-0.785 to -0.421) | 136 / 94 |
+| downscaled + compressed | 0.562 | 0.586 | 0.570 | 8 of 20 | 11 of 20 | 4 of 20 | +0.382 (+0.301 to +0.550) | -0.289 (-0.345 to -0.157) | 53 / 38 |
+| moderate (separate) | 0.135 | 0.402 | 0.700 | 4 of 20 | 12 of 20 | 10 of 20 | +0.050 (+0.013 to +0.204) | -0.421 (-0.703 to -0.197) | 72 / 61 |
+
+| Rule | Version | Result |
+|---|---|---|
+| Small faces raise real scores | downscaled | **supported** |
+| Compression raises real scores | compressed | **not supported** |
+| Degradation hides fakes | downscaled | not supported |
+| Degradation hides fakes | compressed, downscaled + compressed, moderate | **supported** in all three |
+
+"downscaled + compressed" also meets the rule for real videos; "moderate" does not.
+
+Spearman correlation of the paired change in sharpness at 224 with the paired change in `prob` (20 videos each):
+
+| Version | Real | Fake |
+|---|---|---|
+| downscaled | -0.31 (p = 0.18) | +0.03 (p = 0.91) |
+| compressed | -0.36 (p = 0.12) | +0.09 (p = 0.71) |
+| downscaled + compressed | -0.20 (p = 0.39) | +0.31 (p = 0.19) |
+| moderate | +0.04 (p = 0.88) | 0.00 (p = 0.99) |
+
+**Takeaways**
+- Lower resolution causes false alarms on real videos; compression causes missed fakes. They are two different problems.
+- Missed fakes are the bigger risk: in the moderate version half of the fakes would be shown as Likely real.
+- Loss of sharpness alone does not explain the changes: no correlation is clear, though 20 videos can only show strong ones.
+- The AUROC of 0.957 on SDFVD holds for good quality files. Do not expect it on videos that were compressed again.
+
+**Limits**
+- 40 videos from one dataset and one face-swap tool, picked because their faces are large.
+- CRF is not a messaging app: median bitrate was 64 kbit/s for moderate and 154 kbit/s for compressed, which may be harsher than real apps.
+  Check with files that were really sent through one.
+- The same CRF on a smaller picture is not the same amount of damage to the face, so versions differ in more than one factor.
+
 ## 2026-12-22 - Combining models (PE_L, CLIP, DINOv3) on SDFVD
 
 **Decision rule** (written before the results were computed)
@@ -64,6 +246,10 @@ Even then the combination is only a candidate, to be confirmed on a different da
 | Mean of all three | 0.927 | **7 of 53** | **0 of 53** | 0.493 | 10 of 53 |
 | 0.7 * PE + 0.3 * CLIP | 0.953 | 9 of 53 | **0 of 53** | 0.575 | 9 of 53 |
 
+> **0.957 is for good quality files only.** On 40 of these videos, re-encoding dropped the AUROC of `GenD_PE_L` from 0.997 to 0.672 (strong
+> compression) and 0.700 (small picture, moderate compression), where 10 of 20 fakes scored as Likely real.
+> See [Does lower video quality cause GenD_PE_L errors?](#2026-12-22---does-lower-video-quality-cause-gend_pe_l-errors)
+
 The fixed 0.4 / 0.6 columns are not comparable across options, because averaging shifts the scores. The last column is:
 it uses, for each option, the highest threshold that still catches at least 50 of the 53 fakes.
 
@@ -75,7 +261,8 @@ of the real and the fake videos separately, seed 0, 95% intervals:
 | AUROC | 0.921 to 0.986 | 0.913 to 0.983 | **-0.015 to 0.006** |
 | Real videos flagged when catching 50 of 53 fakes | 2 to 19 | 3 to 16 | -5 to 5 |
 
-**Decision: keep `GenD_PE_L` alone.** The interval of the AUROC difference includes 0, and no combination has a higher AUROC
+**Decision: keep `GenD_PE_L` alone** (on clean video; reopened for compressed video in the section "Does combining PE_L and CLIP help under
+compression?"). The interval of the AUROC difference includes 0, and no combination has a higher AUROC
 than PE (best: 0.953 against 0.957). A combination would also need at least two models per video.
 
 Limits: the same 106 videos were used to pick the best combination and to measure it, which favours the combination, and it still
@@ -94,6 +281,10 @@ python scripts/evaluate.py --detector gend
 |---|---|---|---|---|---|---|---|
 | `GenD_CLIP_L_14` (before) | 0.883 | 0.783 | 0.849 (86 videos) | 20 (10 real, 10 fake) | 12 of 53 | 1 of 53 | 1.35 s |
 | `GenD_PE_L` (now) | **0.957** | **0.868** | **0.889** (99 videos) | 7 (7 real, 0 fake) | **9 of 53** | 2 of 53 | 1.08 s |
+
+> **0.957 is for good quality files only.** On 40 of these videos, re-encoding dropped the AUROC of `GenD_PE_L` from 0.997 to 0.672 (strong
+> compression) and 0.700 (small picture, moderate compression), where 10 of 20 fakes scored as Likely real.
+> See [Does lower video quality cause GenD_PE_L errors?](#2026-12-22---does-lower-video-quality-cause-gend_pe_l-errors)
 
 The scores are identical to the `--model yermandy/GenD_PE_L` run below; only the timing differs between runs.
 
@@ -127,6 +318,10 @@ python scripts/evaluate.py --detector gend --model yermandy/GenD_DINOv3_L
 | `GenD_CLIP_L_14`, Doran's run (Mac M2, CPU) | 0.892 | 0.792 | 0.841 (88 videos) | 18 (10 real, 8 fake) | 12 of 53 | 2 of 53 | 2.34 s |
 | `GenD_PE_L` | **0.957** | **0.868** | **0.889** (99 videos) | 7 (7 real, 0 fake) | 9 of 53 | 2 of 53 | 1.36 s |
 | `GenD_DINOv3_L` (run on 2026-12-22) | 0.856 | 0.755 | 0.816 (87 videos) | 19 (6 real, 13 fake) | **7 of 53** | 9 of 53 | 0.97 s |
+
+> **0.957 is for good quality files only.** On 40 of these videos, re-encoding dropped the AUROC of `GenD_PE_L` from 0.997 to 0.672 (strong
+> compression) and 0.700 (small picture, moderate compression), where 10 of 20 fakes scored as Likely real.
+> See [Does lower video quality cause GenD_PE_L errors?](#2026-12-22---does-lower-video-quality-cause-gend_pe_l-errors)
 
 Median `prob`: CLIP 0.359 for real / 0.867 for fake; PE 0.081 for real / 0.939 for fake;
 DINOv3 0.104 for real / 0.724 for fake. Face found in all 106 videos for all three models.
