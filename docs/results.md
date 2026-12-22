@@ -77,6 +77,9 @@ Leakage is suspected if |rho| is at least 0.3 and its 95% bootstrap interval exc
   least 50% of the AI videos in the test half are detected at CRF 23, with the calibration and test halves and the threshold defined as above;
 - if leakage is suspected, the result is reported as inconclusive until it is explained.
 
+**Limitation: all real videos come from Wikimedia Commons**, so the scores per source cannot show whether CaDet reacts to the source, and a pass
+is only provisional. If CaDet passes, a second source of real 24 fps videos is tested before any integration. If it fails, the trial stops.
+
 ## 2026-12-22 - Does combining PE_L and CLIP help under compression?
 
 This reopens the "`GenD_PE_L` alone" decision below, because compression is new evidence. No model is rerun: the saved scores are combined.
