@@ -3,6 +3,35 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
+## 2026-12-22 - Scam signs in the transcript: rule written before any detector code
+
+**Status: test data ready, no detector and no scores yet.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
+
+**What will be compared:** A = keywords, B = a small local language model, and A and B combined. Each gives a score from 0 to 1 (1 = scam).
+
+**Setup** (fixed before writing any detector)
+
+- Keywords, prompts and the way to combine A and B are chosen on `dev.jsonl` only (20 scam + 20 normal). Then they are locked in a commit.
+- After the lock, each of the three methods runs once on `test.jsonl` (50 + 50), and once on the blind set (about 30 texts written by hand by the team).
+  The blind set is reported separately and never added to the test numbers.
+- **A text is flagged when its score is 0.7 or higher** (High in R7). The same limit counts for catches and for false alarms.
+  The numbers at 0.4 (Medium or High in R7) are also reported, but do not decide anything.
+- If a method fails on a text, it is counted and listed as a failure, never as a low score. A failed scam counts as not caught, and a failed normal text as a false alarm.
+
+**Targets** (Q4 and R6). A method passes only if all of these hold at 0.7:
+
+- a) at least 80% of the scam texts in `test.jsonl` are flagged (40 of 50),
+- b) at most 20% of the normal texts in `test.jsonl` are flagged (10 of 50), and
+- c) a script that asks to send money urgently to join an investment scores 0.7 or higher, with both "request for money" and "urgency".
+
+**Choice:** among the methods that pass, the one with the highest scams caught minus false alarms on `test.jsonl`. If two are within
+2 texts of each other, the simpler one wins (A, then B, then combined). If none passes, we say so and do not change the targets.
+
+**Also reported:** false alarms on the 24 hard normal texts, AUROC, results for `clean` and `asr` texts, time per text, and every mistake.
+
+**Known limits:** we wrote the test texts ourselves (with an AI assistant), so real scams may be harder. The same author writes the detector,
+so the test result may be too good, and the blind set is the check for that. With 50 texts per group, one text is 2 points.
+
 ## 2026-12-22 - Can CaDet detect fully AI-generated video? Stopped: AUROC 0.680
 
 **Outcome: the trial is stopped and CaDet is not integrated.** It failed the futility check below (AUROC 0.680 on the originals, limit 0.75).
