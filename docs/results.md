@@ -3,6 +3,33 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
+## 2026-12-22 - Does lower video quality cause GenD_PE_L errors?
+
+**Hypotheses** (from the 9 real SDFVD videos labelled Likely fake): small faces and video compression raise the score of real videos.
+
+**Setup.** All SDFVD videos with a median face height above 300 px: 20 real and 20 fake. Each is re-encoded (H.264) in five versions:
+
+| Version | Face height | CRF |
+|---|---|---|
+| control | original | 12 |
+| downscaled | about 150 px | 12 |
+| compressed | original | 40 |
+| downscaled + compressed | about 150 px | 40 |
+| moderate (reported separately) | about 150 px | 30 |
+
+**Rules** (written before encoding or scoring anything). All changes are paired, version - control, with a 95% bootstrap interval.
+
+- **A hypothesis about real videos is supported** in a version if the median change of `prob` is at least +0.10 with the whole interval
+  above 0, or if at least 6 of 20 real videos score above 0.6. *Small faces* is judged on "downscaled", *compression* on "compressed".
+- If only "downscaled + compressed" meets the rule, the two act together and neither is enough alone.
+- If none of the three meets it, the experiment does not support the hypotheses.
+- **"Degradation hides fakes" is supported** in a version if at least 4 of 20 fakes drop below 0.6, or if the median change is -0.10 or lower
+  with the whole interval below 0.
+- **Sanity check:** if the control moves the median `prob` of the real or the fake videos by more than 0.05 from the original files, stop.
+
+Known in advance: on the original files these 40 videos are separated perfectly (AUROC 1.0, no real above 0.6, no fake below 0.6),
+so AUROC can only drop and the fake scores have almost no room to rise. Downscaling tests resolution, not filming from far away or motion.
+
 ## 2026-12-22 - Combining models (PE_L, CLIP, DINOv3) on SDFVD
 
 **Decision rule** (written before the results were computed)
