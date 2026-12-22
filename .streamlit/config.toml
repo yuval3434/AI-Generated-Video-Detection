@@ -1,0 +1,42 @@
+# Look of the dashboard. Small extras are in assets/style.css.
+[server]
+enableStaticServing = true  # serves the fonts in static/fonts
+
+[client]
+toolbarMode = "minimal"
+
+[theme]  # light mode only
+base = "light"
+primaryColor = "#B3342D"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#111111"
+borderColor = "#E5E5E5"
+showWidgetBorder = true
+baseRadius = "none"
+buttonRadius = "none"
+# Letters missing from the first font (Hebrew) come from the second one
+font = "'IBM Plex Sans', 'IBM Plex Sans Hebrew', sans-serif"
+headingFont = "'Schibsted Grotesk', 'IBM Plex Sans Hebrew', sans-serif"
+headingFontWeights = [700, 700, 700]
+headingFontSizes = ["2rem", "1.5rem", "1.25rem"]
+
+[[theme.fontFaces]]
+family = "Schibsted Grotesk"
+url = "app/static/fonts/SchibstedGrotesk.ttf"
+weight = "400 900"
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans"
+url = "app/static/fonts/IBMPlexSans.ttf"
+weight = "100 700"
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans Hebrew"
+url = "app/static/fonts/IBMPlexSansHebrew-Regular.ttf"
+weight = 400
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans Hebrew"
+url = "app/static/fonts/IBMPlexSansHebrew-SemiBold.ttf"
+weight = 600
