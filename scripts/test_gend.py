@@ -44,5 +44,6 @@ args = parser.parse_args()
 detector = GenDDetector(args.model, sample_frames=sample_frames)
 print(f"Model: {args.model} on {detector.device}")
 result = detector.predict(args.video)
+result.pop("faces", None)  # images, not printable as JSON
 result["per_frame"] = [round(p, 4) for p in result["per_frame"]]
 print(json.dumps(result, indent=2))

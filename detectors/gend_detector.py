@@ -17,8 +17,10 @@ from detectors.base import Detector
 from detectors.gend_lib.align import align_face
 from detectors.gend_lib.modeling_gend import GenD
 from detectors.gend_lib.retinaface import RetinaFace
+from utils.video import frame_times
 
 FAKE_INDEX = 1  # app/run.py: p_fake = probs[1]
+DISPLAY_SIZE = 224  # max side of the face copies returned for display
 
 
 def load_face_detector(det_thresh: float = 0.5) -> RetinaFace:
@@ -35,6 +37,13 @@ def load_face_detector(det_thresh: float = 0.5) -> RetinaFace:
     detector = RetinaFace(model_file, providers=providers)
     detector.prepare(ctx_id=0, nms_thresh=0.4, input_size=(640, 640), det_thresh=det_thresh)
     return detector
+
+
+def display_copy(face: Image.Image) -> np.ndarray:
+    """Small RGB uint8 copy for the dashboard. The original face, which the model scores, is not changed."""
+    small = face.copy()
+    small.thumbnail((DISPLAY_SIZE, DISPLAY_SIZE))
+    return np.asarray(small)
 
 
 class GenDDetector(Detector):
@@ -71,7 +80,9 @@ class GenDDetector(Detector):
     def predict(self, video_path: str) -> dict:
         start = time.perf_counter()
         frames = self.sample_frames(video_path, fps=self.fps, max_frames=self.max_frames)
-        faces = [f for f in map(self.crop_face, frames) if f is not None]
+        times = frame_times(video_path, len(frames), fps=self.fps)
+        crops = [(face, t) for face, t in zip(map(self.crop_face, frames), times) if face is not None]
+        faces = [face for face, _ in crops]
         per_frame = self.fake_probs(faces) if faces else []  # only frames where a face was found
         return {
             "prob": float(np.mean(per_frame)) if per_frame else None,
@@ -79,4 +90,7 @@ class GenDDetector(Detector):
             "frames_with_face": len(faces),
             "per_frame": per_frame,
             "time_sec": round(time.perf_counter() - start, 3),
+            # Optional extras for the dashboard, same order as per_frame
+            "faces": [display_copy(face) for face in faces],
+            "face_times": [t for _, t in crops],
         }
