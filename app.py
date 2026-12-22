@@ -1,5 +1,6 @@
 """Streamlit dashboard: upload a video and check whether it is likely a deepfake."""
 
+import html
 import os
 import subprocess
 import tempfile
@@ -11,6 +12,8 @@ import pandas as pd
 import streamlit as st
 import yaml
 
+from utils.audio import extract_audio
+from utils.transcriber import LANGUAGES, Transcriber
 from utils.video import video_duration
 
 # --- Detector: change this one line to switch models ---
@@ -29,6 +32,11 @@ FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()  # bundled ffmpeg, no system install ne
 @st.cache_resource
 def load_detector():
     return DETECTOR()
+
+
+@st.cache_resource(show_spinner=False)
+def load_transcriber():
+    return Transcriber()
 
 
 def is_browser_playable(path: str) -> bool:
@@ -76,6 +84,10 @@ def verdict(prob: float) -> tuple[str, str]:
     return "Uncertain", "#f9a825"
 
 
+def time_label(seconds: float) -> str:
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
+
+
 def show_faces(result: dict) -> None:
     """Show the highest-scoring faces, the rest in an expander. Skipped if the detector returns no faces."""
     faces, times = result.get("faces"), result.get("face_times")
@@ -86,7 +98,7 @@ def show_faces(result: dict) -> None:
     def grid(items, columns):
         cols = st.columns(columns)
         for i, (score, t, face) in enumerate(items):
-            cols[i % columns].image(face, caption=f"Score {score:.2f} at {int(t) // 60}:{int(t) % 60:02d}")
+            cols[i % columns].image(face, caption=f"Score {score:.2f} at {time_label(t)}")
 
     if ranked[0][0] < REAL_BELOW:
         st.info("No suspicious faces were found.")
@@ -133,32 +145,53 @@ def face_section(result: dict) -> None:
             st.altair_chart(score_chart(result["per_frame"]))
 
 
-# Each check: (key in results, title, render function). Add voice/content checks here later.
-SECTIONS = [
-    ("face", "Face check", face_section),
+def run_face_check(path: str) -> dict:
+    return load_detector().predict(path)
+
+
+def run_transcription(path: str) -> dict | None:
+    audio = extract_audio(path)
+    return None if audio is None else load_transcriber().transcribe(audio)
+
+
+def speech_section(result: dict | None) -> None:
+    language = result and result["language"]
+    if language and language not in LANGUAGES:
+        st.info(f"The detected language ({language}) isn't supported. Only English and Hebrew are.")
+        return
+    if not language or not result["sentences"]:
+        st.info("No speech found.")
+        return
+    st.caption(f"Detected language: {LANGUAGES[language]}")
+    direction = "rtl" if language == "he" else "ltr"
+    st.html("".join(
+        f"<div dir='{direction}' style='display:flex;gap:1rem;margin-bottom:.5rem'>"
+        f"<span dir='ltr' style='opacity:.6;white-space:nowrap'>{time_label(s['start'])}–{time_label(s['end'])}</span>"
+        f"<span>{html.escape(s['text'])}</span></div>"
+        for s in result["sentences"]
+    ))
+
+
+# Each check: (title, spinner text, function that runs it, function that shows its result).
+# They run one after the other, to save memory. Add more checks here later.
+CHECKS = [
+    ("Face check", "Checking faces...", run_face_check, face_section),
+    ("What was said", "Transcribing speech...", run_transcription, speech_section),
 ]
 
 
-def run_checks(path: str) -> dict:
-    """Run every check on the video. Returns {key: result or Exception}."""
-    results = {}
-    try:
-        results["face"] = load_detector().predict(path)
-    except Exception as e:
-        results["face"] = e
-    return results
-
-
-def show_results(results: dict) -> None:
-    for key, title, render in SECTIONS:
-        if key not in results:
-            continue
+def run_checks(path: str) -> None:
+    """Run each check and show its result before starting the next. A failed check doesn't stop the others."""
+    for title, spinner, run, render in CHECKS:
         with st.container(border=True):
             st.subheader(title)
-            if isinstance(results[key], Exception):
-                st.error(f"Sorry, this check failed: {results[key]}")
-            else:
-                render(results[key])
+            try:
+                with st.spinner(spinner):
+                    result = run(path)
+            except Exception as e:
+                st.error(f"Sorry, this check failed: {e}")
+                continue
+            render(result)
 
 
 def main() -> None:
@@ -191,9 +224,7 @@ def main() -> None:
             return
 
         if st.button("Analyze", type="primary"):
-            with st.spinner("Analyzing video..."):
-                results = run_checks(path)
-            show_results(results)
+            run_checks(path)
     finally:
         os.remove(path)
 
