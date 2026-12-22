@@ -2,7 +2,7 @@
 
     python scripts/prepare_transcripts.py build my_items.csv blind.jsonl   # hand-written CSV -> JSONL with times
     python scripts/prepare_transcripts.py check blind.jsonl                # format of one file
-    python scripts/prepare_transcripts.py check                            # dev and test: format, counts, near copies
+    python scripts/prepare_transcripts.py check                            # dev and test: format, counts, near copies, bias
 """
 
 import argparse
@@ -21,10 +21,14 @@ sys.path.insert(0, str(ROOT))
 DATA = ROOT / "data" / "transcripts"
 CATEGORIES = ["request for money", "urgency", "secrecy", "request for details", "guaranteed profit", "impersonation"]
 SCAM_TYPES = ["investment", "family_emergency", "bank_police", "giveaway", "romance", "tech_support"]
-HARD_TYPES = ["ad", "charity", "bank_safety", "scam_news", "small_favour"]
+HARD_TYPES = ["ad", "charity", "bank_safety", "scam_news", "small_favour", "finance_education", "company_results"]
 STYLES = ["clean", "asr"]
-FIELDS = ["id", "label", "type", "hard", "style", "source", "categories", "text"]  # CSV columns
-COUNTS = {"dev": (20, 20, 0), "test": (50, 50, 20)}  # scam, normal, at least this many hard normal
+CHANNELS = ["video", "call"]
+FIELDS = ["id", "label", "type", "core", "hard", "channel", "style", "source", "categories", "optional_categories", "text"]  # CSV
+# scam, normal, then at least this many: hard normal, core scam (a celebrity or expert recommends an investment)
+COUNTS = {"dev": (20, 20, 0, 5), "test": (50, 50, 20, 12)}
+MIN_VIDEO = 0.7  # share of each label in each set
+MAX_BIAS = 0.65  # AUROC of text length, number of sentences or style alone
 WORD_SECONDS = 0.4  # about 150 words per minute
 PAUSE_SECONDS = 1.2  # "|" in the text. Longer than MAX_PAUSE in utils/transcriber.py, so it ends a sentence
 MAX_SIMILARITY = 0.6
@@ -44,6 +48,10 @@ def to_sentences(text: str) -> list[dict]:
     return split_sentences(words)
 
 
+def split_names(text: str) -> list[str]:
+    return [name.strip() for name in text.split(";") if name.strip()]
+
+
 def build(source: Path, target: Path) -> None:
     with open(source, encoding="utf-8-sig", newline="") as f:  # utf-8-sig: Excel adds a BOM
         rows = list(csv.DictReader(f))
@@ -55,9 +63,11 @@ def build(source: Path, target: Path) -> None:
         row = {field: row[field].strip() for field in FIELDS}
         scam = row["label"] == "scam"
         items.append({
-            "id": row["id"], "label": row["label"], "type": row["type"], "hard": row["hard"].lower() in ("yes", "true", "1"),
-            "style": row["style"], "source": row["source"],
-            "categories": [c.strip() for c in row["categories"].split(";") if c.strip()] if scam else None,
+            "id": row["id"], "label": row["label"], "type": row["type"],
+            "core": row["core"].lower() == "yes", "hard": row["hard"].lower() == "yes",
+            "channel": row["channel"], "style": row["style"], "source": row["source"],
+            "categories": split_names(row["categories"]) if scam else None,
+            "optional_categories": split_names(row["optional_categories"]) if scam else None,
             "sentences": to_sentences(row["text"]),
         })
     problems = check_items(items)
@@ -87,6 +97,10 @@ def check_items(items: list[dict]) -> list[str]:
             bad(f"label {item['label']!r} is not scam or normal")
         if item["style"] not in STYLES:
             bad(f"style {item['style']!r} is not one of {STYLES}")
+        if item["channel"] not in CHANNELS:
+            bad(f"channel {item['channel']!r} is not one of {CHANNELS}")
+        if item["core"] and (item["label"], item["type"]) != ("scam", "investment"):
+            bad("core is only for investment scams")
         if not item["source"]:
             bad("empty source")
         if item["label"] == "scam":
@@ -96,9 +110,12 @@ def check_items(items: list[dict]) -> list[str]:
                 bad("hard is only for normal items")
             if not item["categories"]:
                 bad("a scam item needs at least one category")
-            for category in item["categories"] or []:
+            names = (item["categories"] or []) + (item["optional_categories"] or [])
+            for category in names:
                 if category not in CATEGORIES:
                     bad(f"unknown category {category!r}")
+            if len(set(names)) < len(names):
+                bad("a category is listed twice")
         elif item["hard"] != (item["type"] in HARD_TYPES):
             bad(f"hard must be yes for the types {HARD_TYPES}, and only for them")
         if not item["sentences"]:
@@ -114,15 +131,36 @@ def check_items(items: list[dict]) -> list[str]:
 
 
 def check_counts(name: str, items: list[dict]) -> list[str]:
-    scam, normal, hard = COUNTS[name]
+    scam, normal, hard, core = COUNTS[name]
     found = Counter(i["label"] for i in items)
     problems = []
     if (found["scam"], found["normal"]) != (scam, normal):
         problems.append(f"{name}: {found['scam']} scam + {found['normal']} normal, expected {scam} + {normal}")
     if sum(i["hard"] for i in items) < hard:
         problems.append(f"{name}: fewer than {hard} hard items")
+    if sum(i["core"] for i in items) < core:
+        problems.append(f"{name}: fewer than {core} core items")
+    for label in ("scam", "normal"):
+        channels = [i["channel"] for i in items if i["label"] == label]
+        if channels.count("video") < MIN_VIDEO * len(channels):
+            problems.append(f"{name}: under {MIN_VIDEO:.0%} of the {label} items are video")
     missing = set(SCAM_TYPES) - {i["type"] for i in items}
     return problems + ([f"{name}: no items of type {sorted(missing)}"] if missing else [])
+
+
+def bias(items: list[dict]) -> dict[str, float]:
+    """AUROC of simple properties used alone as a score, in the direction that separates better. 0.5 = no bias."""
+    from sklearn.metrics import roc_auc_score
+
+    labels = [i["label"] == "scam" for i in items]
+    values = {
+        "words": [len(full_text(i).split()) for i in items],
+        "sentences": [len(i["sentences"]) for i in items],
+        "asr style": [i["style"] == "asr" for i in items],
+        "call": [i["channel"] == "call" for i in items],
+    }
+    scores = {name: float(roc_auc_score(labels, v)) for name, v in values.items()}
+    return {name: max(score, 1 - score) for name, score in scores.items()}
 
 
 def near_copies(items: list[dict]) -> list[str]:
@@ -143,7 +181,8 @@ def summary(name: str, items: list[dict]) -> str:
         group = [i for i in items if i["label"] == label]
         if group:
             lengths = sorted(len(full_text(i).split()) for i in group)
-            lines.append(f"  {label}: {len(group)}, hard {sum(i['hard'] for i in group)}, "
+            lines.append(f"  {label}: {len(group)}, core {sum(i['core'] for i in group)}, "
+                         f"hard {sum(i['hard'] for i in group)}, video {sum(i['channel'] == 'video' for i in group)}, "
                          f"asr {sum(i['style'] == 'asr' for i in group)}, "
                          f"words {lengths[0]}-{lengths[-1]} (median {lengths[len(lengths) // 2]}), "
                          f"types {dict(Counter(i['type'] for i in group))}")
@@ -177,6 +216,9 @@ def main():
         for name, items in sets.items():
             problems += check_counts(name, items)
             print(summary(name, items))
+            scores = bias(items)
+            print("  bias, AUROC alone: " + ", ".join(f"{key} {score:.2f}" for key, score in scores.items()))
+            problems += [f"{name}: {key} alone separates the labels ({score:.2f})" for key, score in scores.items() if score >= MAX_BIAS]
     if problems:
         sys.exit("\n".join(problems))
     print("OK")

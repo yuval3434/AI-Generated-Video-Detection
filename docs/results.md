@@ -27,7 +27,8 @@ this file keeps the summary. Add a new section for every run that matters.
 **Choice:** among the methods that pass, the one with the highest scams caught minus false alarms on `test.jsonl`. If two are within
 2 texts of each other, the simpler one wins (A, then B, then combined). If none passes, we say so and do not change the targets.
 
-**Also reported:** false alarms on the 24 hard normal texts, AUROC, results for `clean` and `asr` texts, time per text, and every mistake.
+**Also reported:** false alarms on the 32 hard normal texts, scams caught among the 13 core texts (a celebrity or expert recommends an investment),
+AUROC, results for `clean` and `asr` and for `video` and `call` texts, signs found (optional signs are never counted as mistakes), time per text, and every mistake.
 
 **Known limits:** we wrote the test texts ourselves (with an AI assistant), so real scams may be harder. The same author writes the detector,
 so the test result may be too good, and the blind set is the check for that. With 50 texts per group, one text is 2 points.
