@@ -47,11 +47,11 @@ python scripts/evaluate.py --detector gend --model yermandy/GenD_DINOv3_L
 |---|---|---|---|---|---|---|---|
 | `GenD_CLIP_L_14` (default until the change above) | 0.883 | 0.783 | 0.849 (86 videos) | 20 (10 real, 10 fake) | 12 of 53 | 1 of 53 | 1.35 s |
 | `GenD_CLIP_L_14`, Doran's run (Mac M2, CPU) | 0.892 | 0.792 | 0.841 (88 videos) | 18 (10 real, 8 fake) | 12 of 53 | 2 of 53 | 2.34 s |
-| `GenD_PE_L` | **0.957** | **0.868** | **0.889** (99 videos) | 7 (7 real, 0 fake) | **9 of 53** | 2 of 53 | 1.36 s |
-| `GenD_DINOv3_L` | not run | | | | | | |
+| `GenD_PE_L` | **0.957** | **0.868** | **0.889** (99 videos) | 7 (7 real, 0 fake) | 9 of 53 | 2 of 53 | 1.36 s |
+| `GenD_DINOv3_L` (run on 2026-12-22) | 0.856 | 0.755 | 0.816 (87 videos) | 19 (6 real, 13 fake) | **7 of 53** | 9 of 53 | 0.97 s |
 
-Median `prob`: CLIP 0.359 for real / 0.867 for fake; PE 0.081 for real / 0.939 for fake.
-Face found in all 106 videos for both models.
+Median `prob`: CLIP 0.359 for real / 0.867 for fake; PE 0.081 for real / 0.939 for fake;
+DINOv3 0.104 for real / 0.724 for fake. Face found in all 106 videos for all three models.
 
 The same model gives slightly different scores on different machines (AUROC 0.883 on the Windows GPU, 0.892 on Doran's Mac CPU),
 probably from GPU vs CPU arithmetic and a different video decoder. Compare models on the same machine.
@@ -64,15 +64,19 @@ Doran's note: at 0.5, 13 real videos were called fake and 9 fake videos were cal
 | `GenD_CLIP_L_14` | 0.883 | 0.878 | 0.883 | 0.871 |
 | `GenD_CLIP_L_14`, Doran's run (Mac M2, CPU) | 0.892 | 0.883 | 0.892 | 0.866 |
 | `GenD_PE_L` | 0.957 | 0.953 | 0.957 | 0.913 |
+| `GenD_DINOv3_L` | 0.856 | 0.854 | 0.856 | 0.803 |
 
 With fewer than 10 frames the trimmed mean drops nothing, so it equals the mean here.
 
 **Takeaways**
 - `GenD_PE_L` separates real from fake clearly better than `GenD_CLIP_L_14` on SDFVD, at the same speed and with fewer false alarms.
-- The mean is the best (or tied) way to combine frames for both models. No reason to change it yet.
-- False alarms on real videos are still the main error (9-12 of 53 real videos labelled Likely fake).
-- `GenD_DINOv3_L` could not run: its base model [facebook/dinov3-vitl16-pretrain-lvd1689m](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m)
-  is gated by Meta. To run it: request access on that page, wait for approval, then `hf auth login` and rerun the command above.
+- The mean is the best (or tied) way to combine frames for all three models. No reason to change it yet.
+- False alarms on real videos are still the main error for CLIP and PE (9-12 of 53 real videos labelled Likely fake).
+- `GenD_DINOv3_L` is the weakest of the three on SDFVD. It has the fewest false alarms (7 of 53) but misses the most fakes
+  (9 of 53, against 2 for PE), so `GenD_PE_L` stays the best choice.
+- DINOv3 needs its gated base model [facebook/dinov3-vitl16-pretrain-lvd1689m](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m):
+  request access on that page, wait for approval, then `hf auth login`. All 417 weight tensors were checked against the
+  GenD_DINOv3_L checkpoint (none missing or different).
 
 **Limits**
 - One small dataset of short stock clips, not people talking to the camera like in a scam video.
