@@ -9,6 +9,7 @@ Usage (from the repository root):
     python scripts/degradation_experiment.py --report    only report again from the saved scores
     python scripts/degradation_experiment.py --model yermandy/GenD_CLIP_L_14    score the same files with another model
     python scripts/degradation_experiment.py --compare   one table for all models, with AUROC differences to GenD_PE_L
+    python scripts/degradation_experiment.py --combine   the same table for averages of GenD_PE_L and GenD_CLIP_L_14
 """
 
 import argparse
@@ -151,6 +152,48 @@ def compare_models():
         print(f"  {m}: " + ", ".join(f"{x:+.3f}" for x in control_shift(rows).values()))
 
 
+COMBINATIONS = {"mean PE+CLIP": 0.5, "0.7*PE + 0.3*CLIP": 0.7}  # weight of PE, the rest is CLIP
+MAX_CLEAN_LOSS = -0.03
+
+
+def combine_rows(pe, clip, weight):
+    """PE rows with prob = weight * PE + (1 - weight) * CLIP, matched by version and file."""
+    other = {(r.get("version"), r["file"]): r["prob"] for r in clip}
+    return [{**r, "prob": weight * r["prob"] + (1 - weight) * other[r.get("version"), r["file"]]} for r in pe]
+
+
+def rule_combination(clean, moderate):
+    """Both arguments are (difference, low, high) of the AUROC difference to PE."""
+    return clean[1] > MAX_CLEAN_LOSS and moderate[1] > 0
+
+
+def compare_combinations():
+    pe, clip = (load_scores(scores_path(m)) for m in MODELS[:2])
+    clean_pe, clean_clip = (read_csv(latest_csv(ROOT / "results", m)) for m in MODELS[:2])
+    sets = {"clean, all videos": (clean_pe, clean_clip)}
+    for version in VERSIONS:
+        sets[version] = tuple([r for r in rows if r["version"] == version] for rows in (pe, clip))
+    print(f"| Videos | Option | AUROC | Real > {FAKE_ABOVE} | Fake < {REAL_BELOW} | AUROC - PE (95%) |")
+    print("|" + "---|" * 6)
+    differences = {}
+    for name, (a, b) in sets.items():
+        options = {"PE": a, "CLIP": b, **{c: combine_rows(a, b, w) for c, w in COMBINATIONS.items()}}
+        for option, rows in options.items():
+            real, fake = ([r["prob"] for r in rows if r["label"] == y] for y in (0, 1))
+            auroc = roc_auc_score([r["label"] for r in rows], [r["prob"] for r in rows])
+            text = "-"
+            if option != "PE":
+                differences[name, option] = d = auroc_difference(rows, a)
+                text = "{:+.3f} ({:+.3f} to {:+.3f})".format(*d)
+            print(f"| {name} | {option} | {auroc:.3f} | {sum(p > FAKE_ABOVE for p in real)} of {len(real)} "
+                  f"| {sum(p < REAL_BELOW for p in fake)} of {len(fake)} | {text} |")
+    print()
+    for c in COMBINATIONS:
+        clean, moderate = differences["clean, all videos", c], differences["moderate", c]
+        print(f"{c}: a) clean lower end {clean[1]:+.4f} (limit {MAX_CLEAN_LOSS}), b) moderate lower end {moderate[1]:+.4f} (limit 0) "
+              f"-> {'candidate' if rule_combination(clean, moderate) else 'not a candidate'}")
+
+
 def control_shift(rows):
     """Median control score minus median original score, for real (0) and fake (1)."""
     control = [r for r in rows if r["version"] == "control"]
@@ -235,7 +278,10 @@ def main():
     parser.add_argument("--report", action="store_true", help="only report again from the saved scores")
     parser.add_argument("--model", default=MODEL, help="score the encoded files with this model")
     parser.add_argument("--compare", action="store_true", help="compare all models from their saved scores")
+    parser.add_argument("--combine", action="store_true", help="compare averages of PE_L and CLIP from the saved scores")
     args = parser.parse_args()
+    if args.combine:
+        return compare_combinations()
     if args.compare:
         return compare_models()
     if args.model != MODEL and not args.report:
