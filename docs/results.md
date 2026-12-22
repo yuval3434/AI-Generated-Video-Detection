@@ -54,9 +54,12 @@ Taking 24 and 25 together leaves 30 real and 95 AI, but 24 against 25 alone stil
 **Fair version**
 
 - Only videos with a native 23.976 or 24 fps, both classes. No frame is dropped, repeated or interpolated; the file is labelled 24 fps.
-- Added real videos: camera footage, native 23.976 or 24 fps, free license, not from AIGVDBench or OpenVid (CaDet's training data).
-  The list is fixed before any of them is scored.
-- Every video gets the same processing: first 121 frames (the shortest original), centre square crop (CaDet crops the same square), downscale to
+- Added real videos: none of the 53 real SDFVD videos fits, all of them are 30 fps. The missing videos come from Wikimedia Commons, to reach at
+  least 40 real videos: camera footage with a native 23.976 or 24 fps, CC0, CC BY or CC BY-SA, varied content, preferably people, preferably uploaded
+  before 2022, at most one clip per source video and none that is already in the benchmark. No animation, screen recording or AI-generated
+  video. URL, author and license are saved for each, and the list is fixed before any of them is scored.
+- The source of every video is reported, and the scores of real videos are shown per source, to notice if CaDet reacts to the source.
+- Every video gets the same processing: first 48 frames (CaDet reads only frames 0-28), centre square crop (CaDet crops the same square), downscale to
   320 x 320 (the smallest original has a short side of 360), H.264 CRF 23, preset medium, GOP 32, no audio.
 - A compressed version of the same files with CRF 35 replaces the messenger copies, which do not exist for added videos.
 
