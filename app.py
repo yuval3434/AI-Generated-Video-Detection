@@ -5,7 +5,9 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import altair as alt  # installed with streamlit
 import imageio_ffmpeg
+import pandas as pd
 import streamlit as st
 import yaml
 
@@ -98,6 +100,16 @@ def show_faces(result: dict) -> None:
             grid(rest, 5)
 
 
+def score_chart(per_frame: list[float]) -> alt.Chart:
+    """Line chart of the per-frame scores, with the y axis fixed to 0-1 so peaks are never cut off."""
+    data = pd.DataFrame({"frame": range(len(per_frame)), "score": per_frame})
+    return alt.Chart(data).mark_line(point=True).encode(
+        x=alt.X("frame:Q", title="Frame with face", axis=alt.Axis(tickMinStep=1, format="d")),
+        y=alt.Y("score:Q", title="Fake probability", scale=alt.Scale(domain=[0, 1])),
+        tooltip=["frame", alt.Tooltip("score", format=".2f")],
+    )
+
+
 def face_section(result: dict) -> None:
     if result["prob"] is None:
         st.warning("No face found in the video, so the face check could not run.")
@@ -118,7 +130,7 @@ def face_section(result: dict) -> None:
         c2.metric("Frames with a face", result["frames_with_face"])
         c3.metric("Time taken", f"{result['time_sec']:.1f} s")
         if result["per_frame"]:
-            st.line_chart(result["per_frame"], x_label="Frame with face", y_label="Fake probability")
+            st.altair_chart(score_chart(result["per_frame"]))
 
 
 # Each check: (key in results, title, render function). Add voice/content checks here later.
