@@ -8,3 +8,7 @@ gend:
   # Default GenD weights. Options: yermandy/GenD_PE_L, yermandy/GenD_CLIP_L_14,
   # yermandy/GenD_DINOv3_L (needs approved access to Meta's DINOv3 on Hugging Face). See docs/results.md.
   model: yermandy/GenD_PE_L
+
+transcription:
+  # faster-whisper model for "What was said". Must be multilingual (no ".en") for Hebrew.
+  model: small
