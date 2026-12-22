@@ -3,6 +3,20 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
+## 2026-12-22 - Does combining PE_L and CLIP help under compression?
+
+This reopens the "`GenD_PE_L` alone" decision below, because compression is new evidence. No model is rerun: the saved scores are combined.
+
+**Decision rule** (written before combining the scores of the compressed files). A combination is a candidate only if both hold:
+
+- a) on all 106 clean videos, the lower end of the 95% interval of the AUROC difference to PE is above -0.03, and
+- b) on "moderate", the whole 95% interval of the difference is above 0.
+
+Intervals resample real/fake pairs together. A candidate still needs confirmation on another dataset before the default changes.
+
+Part a was not blind: these two clean intervals had already been computed while rechecking the earlier decision with pairs
+(plain mean -0.028 to 0.006, 0.7 * PE + 0.3 * CLIP -0.015 to 0.006). Part b had not been computed.
+
 ## 2026-12-22 - Do CLIP and DINOv3 survive compression better than PE_L?
 
 `GenD_PE_L` was chosen on clean video only. Here `GenD_CLIP_L_14` and `GenD_DINOv3_L` score the same 200 files as in the section below
