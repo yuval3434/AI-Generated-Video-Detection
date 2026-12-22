@@ -5,8 +5,10 @@ GenDDetector as it is, and checks the rules written in docs/results.md. Needs re
 (scripts/analyze_false_alarms.py). Everything is written to results/degradation/ (not in git).
 
 Usage (from the repository root):
-    python scripts/degradation_experiment.py            encode, score and report
-    python scripts/degradation_experiment.py --report   only report again from the saved scores
+    python scripts/degradation_experiment.py             encode, score with GenD_PE_L and report
+    python scripts/degradation_experiment.py --report    only report again from the saved scores
+    python scripts/degradation_experiment.py --model yermandy/GenD_CLIP_L_14    score the same files with another model
+    python scripts/degradation_experiment.py --compare   one table for all models, with AUROC differences to GenD_PE_L
 """
 
 import argparse
@@ -25,10 +27,12 @@ from sklearn.metrics import roc_auc_score
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from evaluate import FAKE_ABOVE, REAL_BELOW  # noqa: E402
+from compare_ensemble import latest_csv  # noqa: E402
+from evaluate import FAKE_ABOVE, REAL_BELOW, read_csv  # noqa: E402
 
 OUT = ROOT / "results" / "degradation"
 MODEL = "yermandy/GenD_PE_L"
+MODELS = ["GenD_PE_L", "GenD_CLIP_L_14", "GenD_DINOv3_L"]
 MIN_FACE, SMALL_FACE = 300, 150
 VERSIONS = {  # name: (downscale, CRF)
     "control": (False, 12),
@@ -45,6 +49,15 @@ def select_videos():
         rows = [r for r in csv.DictReader(f) if float(r["face_height"]) > MIN_FACE]
     return [{"file": r["file"], "label": int(r["label"]), "face_height": float(r["face_height"]),
              "prob": float(r["prob"])} for r in rows]
+
+
+def pair_id(file):
+    """Every SDFVD fake vsN is a face swap of the real clip vN, so both get the same id."""
+    return int("".join(c for c in Path(file).stem if c.isdigit()))
+
+
+def scores_path(model):
+    return OUT / f"scores_{model.split('/')[-1]}.csv"
 
 
 def version_path(version, file):
@@ -82,6 +95,60 @@ def score(videos, version, detector):
                      "sharpness_224": statistics.median(f["blur_224"] for f in faces) if faces else None,
                      "per_frame": json.dumps([round(p, 4) for p in result["per_frame"]])})
     return rows
+
+
+def score_model(model):
+    """Score the files already encoded and measured for GenD_PE_L with another model."""
+    from detectors.gend_detector import GenDDetector
+
+    original = {r["file"]: r["prob"] for r in read_csv(latest_csv(ROOT / "results", model.split("/")[-1]))}
+    detector = GenDDetector(model)
+    rows = load_scores(scores_path(MODEL))
+    for i, r in enumerate(rows, 1):
+        result = detector.predict(str(version_path(r["version"], r["file"])))
+        if result["frames_with_face"] != int(r["frames_with_face"]):
+            sys.exit(f"{r['version']} {r['file']}: different number of face frames than with {MODEL}")
+        r.update(original_prob=original[r["file"]], prob=result["prob"],
+                 per_frame=json.dumps([round(p, 4) for p in result["per_frame"]]))
+        if i % 40 == 0:
+            print(f"Scored {i} of {len(rows)}", flush=True)
+    save_scores(rows, scores_path(model))
+
+
+def auroc_difference(rows, baseline, n=1000, seed=0):
+    """AUROC(rows) - AUROC(baseline) on the same videos, with a 95% interval that resamples real/fake pairs together."""
+    a, b = ({(pair_id(r["file"]), r["label"]): r["prob"] for r in x} for x in (rows, baseline))
+    pairs = sorted({p for p, _ in a})
+    if set(a) != set(b) or len(a) != 2 * len(pairs):
+        raise ValueError("Both models need the real and the fake video of the same pairs")
+    scores = [np.array([[m[p, y] for p in pairs] for y in (0, 1)]) for m in (a, b)]  # per model: label x pair
+    labels = np.repeat([0, 1], len(pairs))
+
+    def difference(i):
+        first, second = (roc_auc_score(labels, m[:, i].ravel()) for m in scores)
+        return first - second
+
+    rng = np.random.default_rng(seed)
+    samples = [difference(rng.integers(len(pairs), size=len(pairs))) for _ in range(n)]
+    return (difference(np.arange(len(pairs))), *np.percentile(samples, [2.5, 97.5]))
+
+
+def compare_models():
+    data = {m: load_scores(scores_path(m)) for m in MODELS}
+    print(f"| Version | Model | AUROC | Real > {FAKE_ABOVE} | Fake < {REAL_BELOW} | Median prob real / fake | AUROC - PE (95%) |")
+    print("|" + "---|" * 7)
+    for version in VERSIONS:
+        part = {m: [r for r in rows if r["version"] == version] for m, rows in data.items()}
+        for m, rows in part.items():
+            real, fake = ([r["prob"] for r in rows if r["label"] == y] for y in (0, 1))
+            auroc = roc_auc_score([r["label"] for r in rows], [r["prob"] for r in rows])
+            diff = "-" if m == MODELS[0] else "{:+.3f} ({:+.3f} to {:+.3f})".format(*auroc_difference(rows, part[MODELS[0]]))
+            print(f"| {version} | {m} | {auroc:.3f} | {sum(p > FAKE_ABOVE for p in real)} of {len(real)} "
+                  f"| {sum(p < REAL_BELOW for p in fake)} of {len(fake)} "
+                  f"| {statistics.median(real):.3f} / {statistics.median(fake):.3f} | {diff} |")
+    print("\nControl - original median prob (real, fake):")
+    for m, rows in data.items():
+        print(f"  {m}: " + ", ".join(f"{x:+.3f}" for x in control_shift(rows).values()))
 
 
 def control_shift(rows):
@@ -146,6 +213,13 @@ def report(rows):
     print(f"\nVideos with a different number of face frames than the control: {[(r['version'], r['file']) for r in lost]}")
 
 
+def save_scores(rows, path):
+    with open(path, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def load_scores(path):
     with open(path, newline="") as f:
         rows = list(csv.DictReader(f))
@@ -159,8 +233,14 @@ def load_scores(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--report", action="store_true", help="only report again from the saved scores")
+    parser.add_argument("--model", default=MODEL, help="score the encoded files with this model")
+    parser.add_argument("--compare", action="store_true", help="compare all models from their saved scores")
     args = parser.parse_args()
-    scores = OUT / "scores.csv"
+    if args.compare:
+        return compare_models()
+    if args.model != MODEL and not args.report:
+        return score_model(args.model)
+    scores = scores_path(args.model)
 
     if not args.report:
         from detectors.gend_detector import GenDDetector
@@ -178,10 +258,7 @@ def main():
             if version == "control":
                 shift = control_shift(rows)
                 print(f"Sanity check, control - original median: real {shift[0]:+.4f}, fake {shift[1]:+.4f}", flush=True)
-            with open(scores, "w", newline="") as f:
-                writer = csv.DictWriter(f, fieldnames=rows[0].keys())
-                writer.writeheader()
-                writer.writerows(rows)
+            save_scores(rows, scores)
             if max(abs(x) for x in shift.values()) > MAX_CONTROL_SHIFT:
                 sys.exit("Sanity check failed: re-encoding alone changes the scores. Stopped.")
     rows = load_scores(scores)
