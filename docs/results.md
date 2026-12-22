@@ -5,7 +5,7 @@ this file keeps the summary. Add a new section for every run that matters.
 
 ## 2026-12-22 - Scam signs in the transcript: rule written before any detector code
 
-**Status: test data ready, no detector and no scores yet.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
+**Status: method A is written and scored on the dev sets only. No model has been run, and `test.jsonl` has not been scored.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
 
 **What will be compared:** A = keywords, B = a local language model, and A and B combined. Each gives a score from 0 to 1 (1 = scam).
 
@@ -43,6 +43,18 @@ AUROC, results for `clean` and `asr` and for `video` and `call` texts, signs fou
 
 **Known limits:** we wrote the test texts ourselves (with an AI assistant), so real scams may be harder. The same author writes the detector,
 so the test result may be too good, and the blind set is the check for that. With 50 texts per group, one text is 2 points.
+
+### Method A (keywords) on the dev sets
+
+| Set | Caught at 0.7 | False alarms at 0.7 | Caught at 0.4 | False alarms at 0.4 | AUROC |
+| --- | --- | --- | --- | --- | --- |
+| `dev` | 18/20 | 0/20 | 20/20 | 1/20 | 0.995 |
+| `dev_hard` | 0/25 | 3/25 | 1/25 | 4/25 | 0.426 |
+| together | 18/45 | 3/45 | 21/45 | 5/45 | 0.692 |
+
+- The keywords were written from `dev`, so the `dev` numbers say little. A was not changed after `dev_hard` was scored.
+- `dev_hard` was written after A, by the same author: scams without obvious phrases, and normal texts that contain them. So it is close to a worst case for keywords, not an estimate for real videos.
+- The three false alarms: a police officer quoting scam phrases, a news story about a cloned voice, and a family collecting money for a surprise present.
 
 ## 2026-12-22 - Can CaDet detect fully AI-generated video? Stopped: AUROC 0.680
 
