@@ -5,11 +5,13 @@ RetinaFace (det_10g, threshold 0.5) -> largest face -> align_face(scale=1.3, ori
 -> RGB PIL image -> model.feature_extractor.preprocess -> softmax(logits)[1] = P(fake).
 """
 import time
+from pathlib import Path
 
 import cv2
 import numpy as np
 import onnxruntime
 import torch
+import yaml
 from huggingface_hub import hf_hub_download
 from PIL import Image
 
@@ -21,6 +23,7 @@ from utils.video import frame_times
 
 FAKE_INDEX = 1  # app/run.py: p_fake = probs[1]
 DISPLAY_SIZE = 224  # max side of the face copies returned for display
+CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 
 
 def load_face_detector(det_thresh: float = 0.5) -> RetinaFace:
@@ -47,11 +50,14 @@ def display_copy(face: Image.Image) -> np.ndarray:
 
 
 class GenDDetector(Detector):
-    def __init__(self, model_id: str = "yermandy/GenD_CLIP_L_14", fps: float = 1, max_frames: int = 60,
+    def __init__(self, model_id: str | None = None, fps: float = 1, max_frames: int = 60,
                  face_thresh: float = 0.5, scale: float = 1.3, batch_size: int = 16, sample_frames=None):
         if sample_frames is None:
             from utils.video import sample_frames  # shared frame sampler (utils/video.py)
         self.sample_frames = sample_frames
+        if model_id is None:  # default model is set in config.yaml
+            model_id = yaml.safe_load(CONFIG.read_text())["gend"]["model"]
+        self.model_id = model_id
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.model = GenD.from_pretrained(model_id).eval().to(self.device)
         self.face_detector = load_face_detector(face_thresh)

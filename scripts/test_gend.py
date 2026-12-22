@@ -38,11 +38,11 @@ except ImportError:
 
 parser = argparse.ArgumentParser()
 parser.add_argument("video")
-parser.add_argument("--model", default="yermandy/GenD_CLIP_L_14")
+parser.add_argument("--model", help="Hugging Face model id (default: gend.model in config.yaml)")
 args = parser.parse_args()
 
 detector = GenDDetector(args.model, sample_frames=sample_frames)
-print(f"Model: {args.model} on {detector.device}")
+print(f"Model: {detector.model_id} on {detector.device}")
 result = detector.predict(args.video)
 result.pop("faces", None)  # images, not printable as JSON
 result["per_frame"] = [round(p, 4) for p in result["per_frame"]]
