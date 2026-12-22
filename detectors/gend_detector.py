@@ -22,7 +22,7 @@ from detectors.gend_lib.retinaface import RetinaFace
 from utils.video import frame_times
 
 FAKE_INDEX = 1  # app/run.py: p_fake = probs[1]
-DISPLAY_SIZE = 224  # max side of the face copies returned for display
+DISPLAY_SIZE = 480  # max side of the face copies returned for display
 CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 
 
