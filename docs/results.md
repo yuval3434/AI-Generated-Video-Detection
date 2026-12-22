@@ -3,6 +3,38 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
+## 2026-12-22 - Voice models on In-the-Wild and FLEURS
+
+**Setup**
+- English: 50 real + 50 fake clips from In-the-Wild, at least 8 s each. Hebrew: 50 real clips from FLEURS, no fakes yet.
+  See [data/audio/README.md](../data/audio/README.md).
+- `prob` = mean over the chunks, silent chunks skipped, threshold 0.5. MacBook M2 (MPS).
+
+```bat
+python scripts/prepare_audio_sets.py
+python scripts/evaluate_voice.py --model Modotte/AIRealNet-Audio --chunk-sec 4
+```
+
+| Model | Chunk | English AUROC | English accuracy | False alarms, English | Missed fakes, English | False alarms, Hebrew | Time / file |
+|---|---|---|---|---|---|---|---|
+| `AIRealNet-Audio` | 4 s | **0.982** | **0.920** | **7 of 50** | 1 of 50 | **0 of 50** | 0.32 s |
+| `AIRealNet-Audio` | 12 s | 0.966 | 0.840 | 16 of 50 | **0 of 50** | 1 of 50 | 0.27 s |
+| `Deepfake-audio-detection-V2` | 4 s | 0.387 | 0.340 | 24 of 50 | 42 of 50 | 14 of 50 | 0.31 s |
+| `Deepfake-audio-detection-V2` | 12 s | 0.395 | 0.380 | 22 of 50 | 40 of 50 | 15 of 50 | 0.27 s |
+
+Hebrew AUROC: n/a, it needs fakes too. The "All" line printed by the script mixes in the Hebrew real clips, so use the English line.
+
+**Takeaways**
+- Use `AIRealNet-Audio` with 4 s chunks (the default). It was trained on 12 s, but 4 s gave fewer false alarms here.
+- `Deepfake-audio-detection-V2` does worse than guessing (0.5) on this set, although its model card reports 99.7% accuracy on its own data.
+  We checked that the labels follow its config (0 = fake) and that all weights load.
+
+**Limits**
+- Small test: one clip is 2% of a class. The chunk length was chosen on the same clips it is reported on.
+- In-the-Wild is public and the training sets of both models are not listed, so some clips may have been in the training data.
+- No Hebrew fakes: we only know that AIRealNet rarely flags real Hebrew, not that it catches Hebrew clones.
+- "Silent" is decided by loudness only. Music or noise without speech still gets a score.
+
 ## 2026-12-12 - GenD models on SDFVD
 
 **Setup**

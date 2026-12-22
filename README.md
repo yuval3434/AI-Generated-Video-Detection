@@ -82,6 +82,20 @@ python scripts/test_gend.py path\to\video.mp4
 
 TODO (model team): add results, the model choice (`GenD_CLIP_L_14` or `GenD_PE_L`) and any fine-tuning here.
 
+## Voice check
+
+`detectors/voice_detector.py` checks if the voice is cloned or synthetic. It cuts the audio into 4-second chunks, skips silence,
+and the score is the mean over the chunks (1 = fake). It is not connected to the dashboard yet.
+
+```bat
+python scripts/test_voice.py path\to\video_or_audio
+python scripts/prepare_audio_sets.py
+python scripts/evaluate_voice.py
+```
+
+The default model is `Modotte/AIRealNet-Audio`; choose another one with `--model`. It runs Python code from its Hugging Face
+repository, so its version is pinned. Test set: [data/audio/README.md](data/audio/README.md). Results: [docs/results.md](docs/results.md).
+
 ## Run the evaluation
 
 The evaluation runs a detector on a fixed test set of real and fake videos and reports how well it does.
@@ -144,6 +158,11 @@ the dummy detector output format, and the evaluation metrics on a fake CSV.
 | `detectors/base.py` | Shared `Detector` interface (agreed by the team, do not change) |
 | `detectors/gend_detector.py` | GenD face detector. `gend_lib/` holds the GenD inference code (MIT) |
 | `detectors/dummy_detector.py` | Random detector, for testing the dashboard and the evaluation |
+| `detectors/voice_detector.py` | Voice check: cloned or synthetic speech |
+| `utils/audio.py` | Extracts 16 kHz mono audio from a video |
+| `scripts/test_voice.py` | Runs the voice check on one file |
+| `scripts/prepare_audio_sets.py` | Downloads the public audio test clips |
+| `scripts/evaluate_voice.py` | Compares voice models on `data/audio`, per language |
 | `scripts/evaluate.py` | Runs a detector on the test set and saves the results |
 | `scripts/test_gend.py` | Runs GenD on one video |
 | `scripts/compare_aggregation.py` | Compares mean / median / trimmed mean / max of the per-frame scores from an evaluation CSV |
