@@ -34,6 +34,46 @@ separates better. If any of them gives an AUROC above 0.75, the result is **inco
 **Known limits:** no conclusions per generator, only counts (for example 4 Veo and 12 Kling videos). The test half has only about 50 real videos,
 so one false alarm is 2 points. The authors did not test talking-head video, so a candidate still needs a test on people talking to the camera.
 
+### Bias check result and the fair version (defined before any CaDet score)
+
+**The originals fail the bias check, so a full run on them is inconclusive by the rule above.** AUROC of one property alone:
+fps **0.877** (real mostly 25-30, AI mostly 24), resolution 0.728, bitrate 0.560.
+
+Videos by native fps (23.976 counts as 24, 29.97 as 30):
+
+| Native fps | Real | AI |
+|---|---|---|
+| 24 | 8 | 88 |
+| 25 | 22 | 7 |
+| 30 | 62 | 6 |
+| other | 8 | 0 |
+
+Taking 24 and 25 together leaves 30 real and 95 AI, but 24 against 25 alone still gives 0.830. Equal numbers in each fps group leave only
+21 per class. **This dataset is too small for a fair comparison: more real videos with a native 24 fps are needed.**
+
+**Fair version**
+
+- Only videos with a native 23.976 or 24 fps, both classes. No frame is dropped, repeated or interpolated; the file is labelled 24 fps.
+- Added real videos: camera footage, native 23.976 or 24 fps, free license, not from AIGVDBench or OpenVid (CaDet's training data).
+  The list is fixed before any of them is scored.
+- Every video gets the same processing: first 121 frames (the shortest original), centre square crop (CaDet crops the same square), downscale to
+  320 x 320 (the smallest original has a short side of 360), H.264 CRF 23, preset medium, GOP 32, no audio.
+- A compressed version of the same files with CRF 35 replaces the messenger copies, which do not exist for added videos.
+
+**Bias check of the fair version.** fps, resolution and bitrate of the processed files, each alone (better direction) and all combined
+(logistic regression, 5-fold cross-validation repeated 10 times, seed 0). None may exceed an AUROC of 0.65. The same numbers for the native
+files are reported too, because downscaling does not remove every trace of the native resolution or codec.
+
+**Leakage test.** Spearman correlation of the CaDet score with native fps, on the originals, inside the real videos and inside the AI videos.
+Leakage is suspected if |rho| is at least 0.3 and its 95% bootstrap interval excludes 0. It is weak for AI, where 88 of 101 videos have 24 fps.
+
+**Decision rule for the fair version** (seed0, first window). It replaces a, b and c above:
+
+- fewer than 30 videos in either class, or a failed bias check: **no conclusion**;
+- otherwise CaDet is a candidate only if the lower end of the 95% interval of the AUROC is above 0.75 at CRF 23 and above 0.60 at CRF 35, and at
+  least 50% of the AI videos in the test half are detected at CRF 23, with the calibration and test halves and the threshold defined as above;
+- if leakage is suspected, the result is reported as inconclusive until it is explained.
+
 ## 2026-12-22 - Does combining PE_L and CLIP help under compression?
 
 This reopens the "`GenD_PE_L` alone" decision below, because compression is new evidence. No model is rerun: the saved scores are combined.
