@@ -80,6 +80,17 @@ Leakage is suspected if |rho| is at least 0.3 and its 95% bootstrap interval exc
 **Limitation: all real videos come from Wikimedia Commons**, so the scores per source cannot show whether CaDet reacts to the source, and a pass
 is only provisional. If CaDet passes, a second source of real 24 fps videos is tested before any integration. If it fails, the trial stops.
 
+### Futility check on the videos we already have (rule written before running it)
+
+Before collecting more videos, all 402 files (originals and messenger copies) are scored with seed0, the official first window and the official
+code. Four of the originals were already scored in a sanity check (2 real, 2 AI).
+
+- **This run can only stop CaDet, never pass it**, because fps separates the two classes in this set.
+- **Stop** if the AUROC (point estimate, all videos) is below 0.75 on the originals, or below 0.60 on the messenger copies.
+- Otherwise the trial continues to the fair version above, with its definition and thresholds unchanged, whatever these scores look like.
+
+Also reported, without affecting the rule: 95% intervals, score distributions, the leakage test, and the AUROC inside the 24-25 fps videos only.
+
 ## 2026-12-22 - Does combining PE_L and CLIP help under compression?
 
 This reopens the "`GenD_PE_L` alone" decision below, because compression is new evidence. No model is rerun: the saved scores are combined.
