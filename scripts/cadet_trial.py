@@ -9,6 +9,8 @@ frees it, and then loads the other. The preprocessing and the score formula are 
 
 Usage (from the repository root, with the Python of cadet_test/venv):
     python scripts/cadet_trial.py sanity    # 2 real + 2 AI videos: split run against the official code, VRAM and time
+    python scripts/cadet_trial.py score     # all 402 benchmark files with the official code -> results/cadet/scores_seed0.csv
+    python scripts/cadet_trial.py report    # futility check on the saved scores (works in the project's .venv too)
 """
 
 import argparse
@@ -17,6 +19,7 @@ import gc
 import json
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -26,6 +29,9 @@ import torch
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "results" / "cadet"  # not in git
 MB = 1024 ** 2
+SCORES = OUT / "scores_seed0.csv"
+STOP_BELOW = {"original": 0.75, "messenger": 0.60}  # futility rule in docs/results.md
+RESAMPLES = 2000
 
 
 def setup(home):
@@ -174,13 +180,116 @@ def sanity(home):
     print(f"Saved: {OUT / 'sanity.json'}")
 
 
+def native_fps(path):
+    import av
+
+    with av.open(str(path)) as c:
+        return float(c.streams.video[0].average_rate)
+
+
+def score(home):
+    """Score every file with the official model. Decoding runs in threads ahead of the GPU; finished rows are kept on restart."""
+    from vae_rhythm.cadet.detector import CaDet
+    from vae_rhythm.cadet.frames import FRAME_IDX, clip_frames
+
+    def decode(row):
+        path = home / "bench" / row["file"]
+        try:
+            return row, native_fps(path), clip_frames(str(path))[FRAME_IDX], ""
+        except Exception as e:  # a broken file is reported, not hidden
+            return row, None, None, f"{type(e).__name__}: {e}"
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    done = {r["file"] for r in read_scores()} if SCORES.exists() else set()
+    rows = [r for r in read_metadata(home / "bench") if r["file"] not in done]
+    fields = ["file", "id", "label", "variant", "generator", "fps", "score", "z_semantic", "z_artifact", "error"]
+    detector = CaDet(str(home / "weights" / "seed0"))
+    print(f"Model loaded, {len(rows)} files to score", flush=True)
+    with open(SCORES, "a", newline="", encoding="utf-8") as f, ThreadPoolExecutor(4) as pool:
+        writer = csv.DictWriter(f, fields, extrasaction="ignore")
+        if not done:
+            writer.writeheader()
+        for start in range(0, len(rows), 8):  # at most 8 decoded videos in memory
+            for row, fps, frames, error in pool.map(decode, rows[start:start + 8]):
+                result = detector.score_frames(frames) if frames is not None else {}  # = score_video(path)
+                writer.writerow({**row, "fps": fps, **result, "error": error})
+            f.flush()
+            if start % 80 == 0:
+                print(f"{start + 8}/{len(rows)}", flush=True)
+    print(f"Saved: {SCORES}")
+
+
+def read_scores():
+    with open(SCORES, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def auroc_interval(real, ai, seed=0):
+    """AUROC and its 95% bootstrap interval. Real and AI videos are resampled separately."""
+    from sklearn.metrics import roc_auc_score
+
+    def auroc(r, a):
+        return roc_auc_score([0] * len(r) + [1] * len(a), np.concatenate([r, a]))
+
+    rng = np.random.default_rng(seed)
+    samples = [auroc(rng.choice(real, len(real)), rng.choice(ai, len(ai))) for _ in range(RESAMPLES)]
+    return auroc(real, ai), *np.percentile(samples, [2.5, 97.5])
+
+
+def spearman_interval(x, y, seed=0):
+    from scipy.stats import spearmanr
+
+    rng = np.random.default_rng(seed)
+    samples = []
+    for _ in range(RESAMPLES):
+        i = rng.integers(0, len(x), len(x))
+        if len(set(x[i])) > 1:
+            samples.append(spearmanr(x[i], y[i])[0])
+    return spearmanr(x, y)[0], *np.percentile(samples, [2.5, 97.5])
+
+
+def futility(aurocs):
+    """Variants whose AUROC is below the limit. Any of them stops the trial."""
+    return [v for v, limit in STOP_BELOW.items() if aurocs[v] < limit]
+
+
+def report():
+    rows = read_scores()
+    failed = [r for r in rows if r["error"]]
+    print(f"{len(rows)} files, {len(failed)} could not be scored {[(r['file'], r['error']) for r in failed]}")
+    aurocs = {}
+    for variant in STOP_BELOW:
+        part = {}
+        for label in ("real", "ai"):
+            chosen = [r for r in rows if r["variant"] == variant and r["label"] == label and not r["error"]]
+            part[label] = {k: np.array([float(r[k]) for r in chosen]) for k in ("fps", "score", "z_semantic", "z_artifact")}
+        real, ai = part["real"], part["ai"]
+        print(f"\n== {variant}: {len(real['score'])} real, {len(ai['score'])} AI")
+        for key in ("score", "z_semantic", "z_artifact"):
+            a, low, high = auroc_interval(real[key], ai[key])
+            print(f"AUROC {key:11} {a:.3f} ({low:.3f} to {high:.3f})")
+            if key == "score":
+                aurocs[variant] = a
+        near = {l: p["score"][(p["fps"] > 23.9) & (p["fps"] < 25.1)] for l, p in part.items()}
+        print("AUROC 24-25 fps   {:.3f} ({:.3f} to {:.3f})".format(*auroc_interval(near["real"], near["ai"])),
+              f"with {len(near['real'])} real, {len(near['ai'])} AI")
+        for label, p in part.items():
+            q = " ".join(f"{v:+.2f}" for v in np.percentile(p["score"], [5, 25, 50, 75, 95]))
+            print(f"{label:4} score, percentiles 5 25 50 75 95: {q}")
+            print("     Spearman with fps {:+.3f} ({:+.3f} to {:+.3f})".format(*spearman_interval(p["fps"], p["score"])))
+    stop = futility(aurocs)
+    print(f"\nFutility rule: {'STOP, below the limit on ' + ', '.join(stop) if stop else 'continue to the fair version'}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["sanity"])
+    parser.add_argument("command", choices=["sanity", "score", "report"])
     parser.add_argument("--home", type=Path, default=Path.home() / "cadet_test")
     args = parser.parse_args()
+    if args.command == "report":
+        return report()
     setup(args.home)
-    sanity(args.home)
+    {"sanity": sanity, "score": score}[args.command](args.home)
 
 
 if __name__ == "__main__":
