@@ -3,6 +3,13 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
+## 2026-12-22 - Combining models (PE_L, CLIP, DINOv3) on SDFVD
+
+**Decision rule** (written before the results were computed)
+
+We keep `GenD_PE_L` alone unless the 95% interval of the paired AUROC difference (combination - PE) is entirely above 0.
+Even then the combination is only a candidate, to be confirmed on a different dataset before changing the default.
+
 ## 2026-12-12 - New default: GenD_PE_L
 
 The default model (`gend.model` in `config.yaml`) changed from `GenD_CLIP_L_14` to `GenD_PE_L`, based on the comparison below.
