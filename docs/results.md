@@ -3,6 +3,37 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
+## 2026-12-22 - Can CaDet detect fully AI-generated video? (rule only, not run yet)
+
+GenD looks for face swaps. [CaDet](https://github.com/showlab/vae-rhythm) looks for video that is generated as a whole (Veo, Kling and similar),
+so it would be an addition to GenD, not a replacement. This is a feasibility test: no change to the dashboard, the default model or the thresholds.
+
+**Setup** (fixed before scoring any video)
+
+- Videos: the public split of [frontier-image-video-bench-2026-10](https://huggingface.co/datasets/wasitaigeneratedcom/frontier-image-video-bench-2026-10):
+  101 AI and 100 real originals, and a messenger copy of each. SDFVD is not used, because its fakes are face swaps.
+- Score: CaDet `score`, a sum of z-scores (about 0 for a typical real video, higher = more likely generated). It is **not** a probability.
+- **Primary result: weights seed0, the official first window (frames 0, 4, ..., 28), originals.**
+- Secondary, cannot change the decision: seed1, seed2, a window from the middle of the video, `GenD_PE_L` on the same videos.
+- AUROC uses all videos. 95% intervals: 2000 bootstrap resamples of real and AI videos separately, seed 0.
+- Threshold: videos are split once into calibration and test halves (seed 0), stratified by label and generator. An original and its copy
+  are always in the same half. The threshold is the lowest one that flags at most 5% of the real originals in the calibration half.
+  Detection and false alarms are reported on the test half only, for originals and for copies with the same threshold.
+- Videos that cannot be scored are counted and listed.
+
+**Decision rule** (written before scoring any video). CaDet is a candidate for integration only if all three hold for the primary setup:
+
+- a) originals: the lower end of the 95% interval of the AUROC is above 0.75,
+- b) messenger copies: the lower end is above 0.60, and
+- c) originals: at least 50% of the AI videos in the test half score above the calibration threshold.
+
+**Bias check.** Resolution (width x height), fps and video bitrate of the originals are each used alone as a score, in the direction that
+separates better. If any of them gives an AUROC above 0.75, the result is **inconclusive**, even if a, b and c hold. A fair version
+(same size, fps and encoding for all videos) must then be proposed before drawing conclusions.
+
+**Known limits:** no conclusions per generator, only counts (for example 4 Veo and 12 Kling videos). The test half has only about 50 real videos,
+so one false alarm is 2 points. The authors did not test talking-head video, so a candidate still needs a test on people talking to the camera.
+
 ## 2026-12-22 - Does combining PE_L and CLIP help under compression?
 
 This reopens the "`GenD_PE_L` alone" decision below, because compression is new evidence. No model is rerun: the saved scores are combined.
