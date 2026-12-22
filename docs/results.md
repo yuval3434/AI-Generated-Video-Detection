@@ -3,7 +3,10 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
-## 2026-12-22 - Can CaDet detect fully AI-generated video? (rule only, not run yet)
+## 2026-12-22 - Can CaDet detect fully AI-generated video? Stopped: AUROC 0.680
+
+**Outcome: the trial is stopped and CaDet is not integrated.** It failed the futility check below (AUROC 0.680 on the originals, limit 0.75).
+The fair version was defined but never run, and no videos were added. The rules are kept here as they were written before each step.
 
 GenD looks for face swaps. [CaDet](https://github.com/showlab/vae-rhythm) looks for video that is generated as a whole (Veo, Kling and similar),
 so it would be an addition to GenD, not a replacement. This is a feasibility test: no change to the dashboard, the default model or the thresholds.
@@ -90,6 +93,36 @@ code. Four of the originals were already scored in a sanity check (2 real, 2 AI)
 - Otherwise the trial continues to the fair version above, with its definition and thresholds unchanged, whatever these scores look like.
 
 Also reported, without affecting the rule: 95% intervals, score distributions, the leakage test, and the AUROC inside the 24-25 fps videos only.
+
+**Results** (`python scripts/cadet_trial.py score`, then `report`; RTX 3050 Laptop GPU, all 402 files scored)
+
+| Files | AUROC (95%) | Limit | AUROC, 24-25 fps only (30 real, 95 AI) |
+|---|---|---|---|
+| originals | **0.680** (0.606 to 0.757) | 0.75 | 0.692 (0.577 to 0.802) |
+| messenger copies | 0.602 (0.521 to 0.681) | 0.60 | 0.592 (0.472 to 0.708) |
+
+| Files | Class | Score percentiles 5 / 25 / 50 / 75 / 95 | Spearman with fps (95%) |
+|---|---|---|---|
+| originals | real | -1.52 / 0.08 / 1.43 / 3.55 / 13.02 | -0.003 (-0.199 to +0.204) |
+| originals | AI | 0.01 / 2.00 / 3.70 / 5.71 / 12.70 | +0.118 (-0.107 to +0.318) |
+| messenger copies | real | 0.86 / 2.73 / 6.26 / 11.56 / 32.81 | +0.004 (-0.185 to +0.221) |
+| messenger copies | AI | 0.80 / 4.89 / 8.72 / 15.14 / 42.99 | +0.139 (-0.097 to +0.348) |
+
+**Decision: stop**, because the originals are below their limit. The messenger copies are just above theirs.
+
+**Takeaways**
+- AI videos score higher on average, but the two classes overlap too much: a quarter of the real originals score above 3.55, close to the
+  median of the AI originals (3.70).
+- Compression raises the scores of real videos too: their median goes from 1.43 to 6.26. One threshold would not work for both kinds of files.
+- The leakage test does not suggest that the score follows fps, so fps does not explain the result.
+- The authors report 0.883 on three closed 2026 models with other real videos. They also warn that changing the source of the real videos
+  lowers the AUROC.
+
+**Limits**
+- The interval on the originals reaches 0.757, so a true AUROC slightly above 0.75 is not excluded. The rule uses the point estimate.
+- One dataset, all real videos from Wikimedia Commons, one set of weights (seed0) and only about the first second of each video.
+- CaDet was tested without the authors' VAE phase scan, which needs about 10 GB of GPU memory at 720p.
+- This says nothing about GenD, which was not run on these videos.
 
 ## 2026-12-22 - Does combining PE_L and CLIP help under compression?
 
