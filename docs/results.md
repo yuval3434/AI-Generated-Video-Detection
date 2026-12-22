@@ -28,6 +28,10 @@ this file keeps the summary. Add a new section for every run that matters.
 - **The strong model is used only if, compared with the chosen small model, it catches at least 10 points more scams or has at least 10 points
   fewer false alarms, and is not worse on the other.** With 45 texts per label, 10 points means at least 5 texts.
 - Only the chosen model runs on `test.jsonl` and on the blind set.
+- The small models run first: Qwen3.5-4B and Granite 4.2 3B (4-bit, llama.cpp). If the better one misses at most 4 scams and has at most 4 false alarms
+  (out of 45 each), the strong model (Qwen4-35B-A3B) cannot win by this rule and is not run.
+- At most 3 versions of the prompt. The result of each one is written down. Thinking mode is off first.
+- A+B is tried in two ways: the higher of the two scores, and their mean.
 
 **Targets** (Q4 and R6). A method passes only if all of these hold at 0.7:
 

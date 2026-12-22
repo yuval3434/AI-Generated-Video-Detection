@@ -12,3 +12,9 @@ gend:
 transcription:
   # faster-whisper model for "What was said". Must be multilingual (no ".en") for Hebrew.
   model: small
+
+content_check:
+  # Language model for the scam signs (checks/llm_check.py). Any OpenAI-compatible server works:
+  # llama.cpp on this computer, or vLLM on Google Colab. Not chosen yet, see docs/results.md.
+  model: Qwen3.5-4B-Q4_K_M
+  server: http://127.0.0.1:8080/v1

@@ -1,11 +1,20 @@
 """Compare the methods of the content check on a transcript set.
 
-    python scripts/evaluate_content.py
+    python scripts/evaluate_content.py                                                       # A, keywords
+    python scripts/evaluate_content.py --exe llama-server.exe --model-file MODEL.gguf        # A, B and A+B, local model
+    python scripts/evaluate_content.py --server http://ADDRESS/v1 --model NAME               # the same, model on another computer
 
 Runs on dev.jsonl and dev_hard.jsonl. test.jsonl is run once, after the settings are locked (see docs/results.md).
+Every answer of the model is saved in results/content/ (not in git).
 """
 
+import argparse
+import json
+import subprocess
 import sys
+import threading
+import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from sklearn.metrics import roc_auc_score
@@ -14,9 +23,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 
 from checks.content_check import CATEGORIES, keyword_check  # noqa: E402
+from checks.llm_check import PROMPT_VERSION, LLMCheck  # noqa: E402
+from checks.llm_server import LocalServer  # noqa: E402
 from prepare_transcripts import DATA, load  # noqa: E402
 
-METHODS = {"A keywords": keyword_check}
+SETS = ["dev", "dev_hard"]
+OUTPUT = ROOT / "results" / "content"
 LIMIT = 0.7  # decides (High in R7)
 LOW_LIMIT = 0.4  # only reported (Medium in R7)
 # R6: must score LIMIT or higher, with both signs
@@ -29,14 +41,58 @@ def run(method, items: list[dict]) -> list[dict]:
     """One row per item. If the method fails, score is None and error says why."""
     rows = []
     for item in items:
-        row = {"item": item, "score": None, "found": set(), "time_sec": None, "error": None}
+        row = {"item": item, "score": None, "found": set(), "signs": [], "time_sec": None, "error": None}
         try:
             result = method(item["sentences"])
-            row |= {"score": result["score"], "found": {s["category"] for s in result["signs"]}, "time_sec": result["time_sec"]}
+            row |= {"score": result["score"], "found": {s["category"] for s in result["signs"]}, "signs": result["signs"],
+                    "time_sec": result["time_sec"]}
         except Exception as e:
             row["error"] = str(e)
         rows.append(row)
     return rows
+
+
+def combine(rows_a: list[dict], rows_b: list[dict], how) -> list[dict]:
+    """A+B: how(score A, score B), and the signs of both. If one method failed, the combination fails too."""
+    rows = []
+    for a, b in zip(rows_a, rows_b, strict=True):
+        failed = a["score"] is None or b["score"] is None
+        rows.append({"item": a["item"], "score": None if failed else how(a["score"], b["score"]), "found": a["found"] | b["found"],
+                     "signs": a["signs"] + b["signs"], "time_sec": None if failed else a["time_sec"] + b["time_sec"],
+                     "error": a["error"] or b["error"]})
+    return rows
+
+
+class GpuMemory:
+    """Highest total GPU memory in use while the block runs, in MiB. None without an NVIDIA GPU."""
+
+    def __init__(self):
+        self.before = self.peak = self.used()
+
+    @staticmethod
+    def used() -> int | None:
+        try:
+            out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                                 capture_output=True, text=True, timeout=10, check=True).stdout
+            return int(out.split()[0])
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+            return None
+
+    def watch(self):
+        while not self.done.wait(0.5):
+            self.peak = max(self.peak, self.used() or 0)
+
+    def __enter__(self):
+        self.done = threading.Event()
+        self.thread = threading.Thread(target=self.watch, daemon=True)
+        if self.before is not None:
+            self.thread.start()
+        return self
+
+    def __exit__(self, *_):
+        self.done.set()
+        if self.before is not None:
+            self.thread.join()
 
 
 def is_mistake(row: dict, limit: float) -> bool:
@@ -64,7 +120,10 @@ def category_counts(rows: list[dict]) -> dict[str, tuple[int, int, int]]:
 
 
 def r6_ok(method) -> bool:
-    result = method(R6_SCRIPT)
+    try:
+        result = method(R6_SCRIPT)
+    except Exception:
+        return False
     return result["score"] >= LIMIT and R6_SIGNS <= {s["category"] for s in result["signs"]}
 
 
@@ -82,7 +141,7 @@ def report(name: str, rows: list[dict]) -> str:
         lines.append(f"  AUROC {roc_auc_score([r['item']['label'] == 'scam' for r in scored], [r['score'] for r in scored]):.3f}")
     times = sorted(r["time_sec"] for r in scored)
     if times:
-        lines.append(f"  time per item: median {times[len(times) // 2] * 1000:.1f} ms, max {times[-1] * 1000:.1f} ms")
+        lines.append(f"  time per item: median {times[len(times) // 2]:.3f} s, max {times[-1]:.3f} s")
     lines.append("  signs in scams (found/expected, extra): "
                  + ", ".join(f"{c} {f}/{e}, {x}" for c, (f, e, x) in category_counts(scam).items()))
     lines.append(f"  mistakes at {LIMIT}:")
@@ -92,15 +151,62 @@ def report(name: str, rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def report_sets(name: str, rows: list[dict]) -> str:
+    """One report per set, and a short one for the sets together (this one decides)."""
+    parts = [report(f"{name}, {set_name}", [r for r in rows if r["set"] == set_name]) for set_name in SETS]
+    return "\n".join([*parts, report(f"{name}, {' + '.join(SETS)}", rows).split("  mistakes")[0].rstrip()])
+
+
 def main():
-    sets = {name: load(DATA / f"{name}.jsonl") for name in ("dev", "dev_hard")}
-    for name, method in METHODS.items():
-        rows = {set_name: run(method, items) for set_name, items in sets.items()}
-        for set_name, part in rows.items():
-            print(report(f"{name}, {set_name}", part))
-        together = [r for part in rows.values() for r in part]
-        print(report(f"{name}, dev + dev_hard", together).split("  mistakes")[0].rstrip())
-        print(f"  R6 script: {'ok' if r6_ok(method) else 'FAILED'}")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--exe", help="path of llama-server")
+    parser.add_argument("--model-file", type=Path, help="GGUF file to run with --exe")
+    parser.add_argument("--cpu", action="store_true", help="do not use the GPU")
+    parser.add_argument("--server", help="address of a server that is already running")
+    parser.add_argument("--model", help="model name on that server")
+    parser.add_argument("--thinking", action="store_true")
+    parser.add_argument("--limit", type=int, help="only the first N items of each set and label, for a quick try")
+    args = parser.parse_args()
+
+    items, sets = [], []
+    for name in SETS:
+        part = load(DATA / f"{name}.jsonl")
+        if args.limit:
+            part = [i for label in ("scam", "normal") for i in [x for x in part if x["label"] == label][:args.limit]]
+        items += part
+        sets += [name] * len(part)
+
+    def scored(method):
+        return [row | {"set": name} for row, name in zip(run(method, items), sets, strict=True)]
+
+    rows_a = scored(keyword_check)
+    print(report_sets("A keywords", rows_a))
+    print(f"  R6 script: {'ok' if r6_ok(keyword_check) else 'FAILED'}")
+    if not args.model_file and not args.server:
+        return
+
+    name = args.model or args.model_file.stem
+    gpu = GpuMemory()
+    start = time.perf_counter()
+    with gpu, (nullcontext() if args.server else LocalServer(args.exe, args.model_file, cpu=args.cpu)) as local:
+        loaded = time.perf_counter() - start
+        check = LLMCheck(model=name, server=args.server or local.url, thinking=args.thinking).check
+        r6 = r6_ok(check)  # also warms up the model, so the first item is not slower
+        rows_b = scored(check)
+    title = f"B {name}, prompt {PROMPT_VERSION}" + (", thinking" if args.thinking else "") + (", CPU" if args.cpu else "")
+    rows_max = [r | {"set": s} for r, s in zip(combine(rows_a, rows_b, max), sets)]
+    rows_mean = [r | {"set": s} for r, s in zip(combine(rows_a, rows_b, lambda a, b: (a + b) / 2), sets)]
+    print(report_sets(title, rows_b))
+    print(f"  R6 script: {'ok' if r6 else 'FAILED'}")
+    print(f"  start of the server: {loaded:.1f} s. GPU memory: {gpu.before} MiB before, {gpu.peak} MiB at most")
+    print(report_sets("A+B, higher score", rows_max))
+    print(report_sets("A+B, mean score", rows_mean))
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    target = OUTPUT / (title[2:].replace(", ", "_").replace(" ", "-") + ("_try" if args.limit else "") + ".json")
+    target.write_text(json.dumps([{"id": r["item"]["id"], "label": r["item"]["label"], "score_a": a["score"], "score_b": r["score"],
+                                   "signs": r["signs"], "time_sec": r["time_sec"], "error": r["error"]}
+                                  for a, r in zip(rows_a, rows_b)], indent=1, ensure_ascii=False), encoding="utf-8")
+    print(f"saved {target.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
