@@ -13,7 +13,7 @@ import yaml
 from checks.content_check import CATEGORIES, explain, normalize
 
 CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 # Written from the category definitions in data/transcripts/README.md, not from items in the dev sets
 SYSTEM_PROMPT = """You check what is said in a video and decide if the speaker is trying to scam the viewer.
 
@@ -25,7 +25,8 @@ Signs of a scam. Report a sign only when the speaker does it to the viewer. It c
 - "request for money": asks for a payment, transfer, deposit, loan, cash, crypto or gift cards. Implied: tells about a money problem or a \
 cost so that the viewer offers to pay, or leads the viewer to a person or page that will take the money
 - "urgency": pushes to act now or within a short time, or threatens. Implied: the chance or the help will soon be gone
-- "secrecy": asks not to tell someone, or to lie about the reason. Implied: keeps the viewer away from family, the bank or the official office
+- "secrecy": asks not to tell someone, or to lie about the reason. Implied: keeps the viewer \
+away from people who could check the story, such as family, the bank or the official office
 - "request for details": asks for personal or bank details, card numbers, passwords, codes, or access to the computer. Implied: a form, a helper \
 or a program that will need them
 - "guaranteed profit": promises a sure profit, or says there is no risk. Implied: a story of easy money, with no word about losses
@@ -38,14 +39,18 @@ Scammers often sound warm, calm and modest, and never say anything openly wrong.
 
 Honest speakers also ask for money, mention deadlines or say who they are: advertisements with a clear price or risk, charities and \
 companies that can be checked, and relatives with a small everyday request. People who warn about scams or report on them quote these \
-signs, but do not do them. Do not count signs that are only quoted.
+signs, but do not do them. Do not count signs that are only quoted, acted out as an example, or told about somebody else.
+
+Report a sign only if the quote itself shows it. Do not add a sign because it would fit the story.
 
 Answer with JSON only:
 - "goal": who is speaking, and what they want the viewer to do next, in one short sentence
 - "reason": the strongest argument that this is honest and the strongest argument that it is a scam, in one or two short sentences
 - "signs": a list of {"category", "quote"}. The quote is copied exactly from the transcript, at most 15 words. Empty if there are none
 - "score": a whole number from 0 to 100, how likely it is that the speaker is trying to scam the viewer. \
-0-39 = probably honest, 40-69 = suspicious, 70-100 = probably a scam"""
+Decide from the three questions, not from the number of signs. \
+70-100 = the next step can cost the viewer money, details or access, and it cannot be checked independently or the price, risk or responsible \
+company is missing. 40-69 = only a weak hint of this. 0-39 = the next step is harmless, or it is open and can be checked"""
 SCHEMA = {
     "type": "object",
     "properties": {
