@@ -20,14 +20,14 @@ baseRadius = "none"
 buttonRadius = "none"
 # Letters missing from the first font (Hebrew) come from the second one
 font = "'IBM Plex Sans', 'IBM Plex Sans Hebrew', sans-serif"
-headingFont = "'Schibsted Grotesk', 'IBM Plex Sans Hebrew', sans-serif"
+headingFont = "'Unbounded', 'IBM Plex Sans Hebrew', sans-serif"
 headingFontWeights = [700, 700, 700]
 headingFontSizes = ["2rem", "1.5rem", "1.25rem"]
 
 [[theme.fontFaces]]
-family = "Schibsted Grotesk"
-url = "app/static/fonts/SchibstedGrotesk.ttf"
-weight = "400 900"
+family = "Unbounded"
+url = "app/static/fonts/Unbounded.ttf"
+weight = "200 900"
 
 [[theme.fontFaces]]
 family = "IBM Plex Sans"

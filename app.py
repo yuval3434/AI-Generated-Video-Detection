@@ -2,6 +2,7 @@
 
 import base64
 import html
+import io
 import os
 import subprocess
 import tempfile
@@ -9,14 +10,17 @@ from pathlib import Path
 
 import altair as alt  # installed with streamlit
 import imageio_ffmpeg
+import numpy as np
 import pandas as pd
 import streamlit as st
 import yaml
+from PIL import Image
 
-from utils.audio import extract_audio
+from utils.audio import SAMPLE_RATE, extract_audio
 from utils.faces import split_suspicious
 from utils.transcriber import LANGUAGES, Transcriber
 from utils.video import video_duration
+from utils.waveform import bar_heights
 
 # --- Detector: change this one line to switch models ---
 # from detectors.dummy_detector import DummyDetector; DETECTOR = DummyDetector
@@ -28,7 +32,7 @@ REAL_BELOW = _THRESHOLDS["real_below"]  # prob < REAL_BELOW  -> Likely real
 FAKE_ABOVE = _THRESHOLDS["fake_above"]  # prob > FAKE_ABOVE  -> Likely fake
 MAX_SECONDS = 60
 TOP_FACES = 3  # show at most this many suspicious faces (score >= REAL_BELOW)
-FACE_SIZE = 160  # pixels, the same for every face image
+WAVEFORM_BARS = 240
 FILE_TYPES = ["mp4", "mov", "webm"]
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()  # bundled ffmpeg, no system install needed
 
@@ -83,19 +87,19 @@ def show_preview(upload, path: str) -> None:
 def show_header() -> None:
     logo = base64.b64encode((ROOT / "assets/logo.svg").read_bytes()).decode()
     st.html(ROOT / "assets/style.css")
-    st.html(f"<div class='brand'><img src='data:image/svg+xml;base64,{logo}' alt=''>"
-            "<div><b>DeepCheck</b><span>AI video detection</span></div></div>")
-    st.divider()
+    with st.container(key="topbar"):
+        st.html(f"<div class='brand'><img src='data:image/svg+xml;base64,{logo}' alt=''>"
+                "<div><b>Deep<em>Check</em></b><span>AI video detection</span></div></div>")
 
 
 def note(text: str) -> None:
-    """A plain message with a thin line, used instead of Streamlit's coloured boxes."""
+    """A plain centered message, used instead of Streamlit's coloured boxes."""
     st.html(f"<p class='note'>{html.escape(text)}</p>")
 
 
-def section(title: str) -> None:
-    st.divider()
-    st.subheader(title, anchor=False)
+def part(title: str, subtitle: str) -> None:
+    """Start one of the equal parts of the report: divider line, big title, short line."""
+    st.html(f"<div class='part'><h2>{title}</h2><p>{subtitle}</p></div>")
 
 
 def verdict(prob: float) -> tuple[str, str]:
@@ -111,35 +115,48 @@ def time_label(seconds: float) -> str:
 
 
 def show_score(result: dict) -> None:
-    if result["prob"] is None:
+    prob = result["prob"]
+    if prob is None:
         note("No face found in the video, so the face check could not run.")
         return
-    label, color = verdict(result["prob"])
-    st.html(f"<div class='score' style='color:{color}'><b>{result['prob']:.2f}</b><span>{label}</span></div>")
-    st.caption("0 = real, 1 = fake")
+    label, color = verdict(prob)
+    zones = [("Likely real", f"below {REAL_BELOW:g}", REAL_BELOW, "#1E6B3A"),
+             ("Uncertain", f"{REAL_BELOW:g} to {FAKE_ABOVE:g}", FAKE_ABOVE - REAL_BELOW, "#8A5A00"),
+             ("Likely fake", f"above {FAKE_ABOVE:g}", 1 - FAKE_ABOVE, "#B3342D")]
+    st.html(
+        f"<div class='score' style='color:{color}'><b>{prob:.2f}</b><span>{label}</span></div>"
+        f"<div class='scale'><i class='mark' style='left:{prob:.1%}'></i>"
+        + "".join(f"<div style='width:{width:.2%}'><i style='background:{zone_color}'></i>{name}<small>{limits}</small></div>"
+                  for name, limits, width, zone_color in zones)
+        + "</div>"
+    )
+
+
+def face_grid(result: dict, indexes: list[int], size: str) -> None:
+    """Show faces as a centered group. size is "large" or "small" (see style.css)."""
+    figures = ""
+    for i in indexes:
+        buffer = io.BytesIO()
+        Image.fromarray(result["faces"][i]).save(buffer, "JPEG", quality=88)
+        when = time_label(result["face_times"][i])
+        figures += (f"<figure><img src='data:image/jpeg;base64,{base64.b64encode(buffer.getvalue()).decode()}' "
+                    f"alt='Face at {when}'><figcaption><b>{result['per_frame'][i]:.2f}</b> at {when}</figcaption></figure>")
+    st.html(f"<div class='faces {size}'>{figures}</div>")
 
 
 def show_faces(result: dict) -> None:
     """Show the suspicious faces, the rest in an expander. Skipped if the detector returns no faces."""
-    faces, times = result.get("faces"), result.get("face_times")
-    if not faces or not times:
+    if not result.get("faces") or not result.get("face_times"):
         return
-    scores = result["per_frame"]
-    suspicious, rest = split_suspicious(scores, REAL_BELOW, TOP_FACES)
-
-    def row(indexes):
-        with st.container(horizontal=True):  # wraps in a narrow window
-            for i in indexes:
-                st.image(faces[i], caption=f"Score {scores[i]:.2f} at {time_label(times[i])}", width=FACE_SIZE)
-
-    section("Suspicious faces")
+    part("Face analysis", "Are the faces real?")
+    suspicious, rest = split_suspicious(result["per_frame"], REAL_BELOW, TOP_FACES)
     if suspicious:
-        row(suspicious)
+        face_grid(result, suspicious, "large")
     else:
         note("No suspicious faces were found.")
     if rest:
         with st.expander(f"{'Other' if suspicious else 'All'} faces ({len(rest)})"):
-            row(rest)
+            face_grid(result, rest, "small")
 
 
 def score_chart(per_frame: list[float]) -> alt.Chart:
@@ -153,27 +170,22 @@ def score_chart(per_frame: list[float]) -> alt.Chart:
 
 
 def show_details(result: dict) -> None:
-    section("Details")
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Frames checked", result["frames_checked"])
-    c2.metric("Frames with a face", result["frames_with_face"])
-    c3.metric("Time taken", f"{result['time_sec']:.1f} s")
-    if result["per_frame"]:
-        st.altair_chart(score_chart(result["per_frame"]))
+    with st.container(key="details"), st.expander("Technical details"):
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Frames checked", result["frames_checked"])
+        c2.metric("Frames with a face", result["frames_with_face"])
+        c3.metric("Time taken", f"{result['time_sec']:.1f} s")
+        if result["per_frame"]:
+            st.altair_chart(score_chart(result["per_frame"]))
 
 
-def run_face_check(path: str) -> dict:
-    return load_detector().predict(path)
+def show_waveform(audio: np.ndarray) -> None:
+    bars = "".join(f"<i style='height:{max(h, .015):.1%}'></i>" for h in bar_heights(audio, WAVEFORM_BARS))
+    st.html(f"<div class='wave' role='img' aria-label='Sound level over time'>{bars}</div>"
+            f"<div class='wave-times'><span>0:00</span><span>{time_label(round(len(audio) / SAMPLE_RATE))}</span></div>")
 
 
-def run_transcription(path: str) -> dict:
-    audio = extract_audio(path)
-    if audio is None:
-        return {"language": None, "sentences": []}
-    return load_transcriber().transcribe(audio)
-
-
-def show_speech(result: dict) -> None:
+def show_transcript(result: dict) -> None:
     language = result["language"]
     if language and language not in LANGUAGES:
         note(f"The detected language ({language}) isn't supported. Only English and Hebrew are.")
@@ -181,53 +193,68 @@ def show_speech(result: dict) -> None:
     if not result["sentences"]:
         note("No speech found.")
         return
-    st.caption(f"Detected language: {LANGUAGES[language]}")
     direction = "rtl" if language == "he" else "ltr"
-    st.html("".join(
-        f"<div class='line' dir='{direction}'>"
-        f"<time dir='ltr'>{time_label(s['start'])}–{time_label(s['end'])}</time>"
+    rows = "".join(
+        f"<div><time dir='ltr'>{time_label(s['start'])}–{time_label(s['end'])}</time>"
         f"<span>{html.escape(s['text'])}</span></div>"
         for s in result["sentences"]
-    ))
+    )
+    st.html(f"<div class='transcript'><h3>Transcript</h3><p>Detected language: {LANGUAGES[language]}</p>"
+            f"<div dir='{direction}' lang='{language}'>{rows}</div></div>")
 
 
-def attempt(spinner: str, run, path: str) -> dict | None:
-    """Run one check. If it fails, show a short error and return None, so the other checks still run."""
+def attempt(spinner: str, run) -> tuple[bool, object]:
+    """Run one step and return (True, result). If it fails, show a short error and return (False, None)."""
     try:
         with st.spinner(spinner):
-            return run(path)
+            return True, run()
     except Exception as e:
         note(f"Sorry, this check failed: {e}")
-        return None
+        return False, None
+
+
+def analyze_audio(path: str) -> None:
+    part("Audio analysis", "What is said in the video")
+    ok, audio = attempt("Reading the sound...", lambda: extract_audio(path))
+    if not ok:
+        return
+    if audio is None or len(audio) == 0:
+        note("No speech found.")
+        return
+    show_waveform(audio)
+    ok, speech = attempt("Transcribing speech...", lambda: load_transcriber().transcribe(audio))
+    if ok:
+        show_transcript(speech)
+    # More audio results can be added here
 
 
 def analyze(path: str, score_area) -> None:
     """Run the checks one after the other (to save memory) and show each result as soon as it is ready."""
     with score_area:
-        face = attempt("Checking faces...", run_face_check, path)
-        if face:
+        ok, face = attempt("Checking faces...", lambda: load_detector().predict(path))
+        if ok:
             show_score(face)
-    if face:
+    if ok:
         show_faces(face)
-
-    section("What was said")
-    speech = attempt("Transcribing speech...", run_transcription, path)
-    if speech:
-        show_speech(speech)
-
-    if face and face["prob"] is not None:
+    analyze_audio(path)
+    if ok and face["prob"] is not None:
         show_details(face)
 
 
 def main() -> None:
     st.set_page_config(page_title="DeepCheck", page_icon=str(ROOT / "assets/icon.svg"), layout="wide")
     show_header()
-    st.write(f"Upload a short video (up to {MAX_SECONDS} seconds) to check whether it may be AI-generated.")
+    with st.container(key="page"):
+        show_page()
 
-    with st.spinner("Loading model..."):
-        load_detector()
 
-    upload = st.file_uploader("Video file", type=FILE_TYPES)
+def show_page() -> None:
+    with st.container(key="upload"):
+        st.html(f"<p>Upload a short video (up to {MAX_SECONDS} seconds) to check whether it may be AI-generated.</p>")
+        with st.spinner("Loading model..."):
+            load_detector()
+        upload = st.file_uploader("Video file", type=FILE_TYPES, label_visibility="collapsed")
+        button = st.empty()
     if upload is None:
         return
 
@@ -237,29 +264,26 @@ def main() -> None:
         path = tmp.name
 
     try:
-        st.divider()
-        video_side, result_side = st.columns(2, gap="large")
-        with video_side:
+        with st.container(key="video"):
             show_preview(upload, path)
 
         try:
             duration = video_duration(path)
         except ValueError:
-            with result_side:
-                note("This file couldn't be opened as a video. Please try a different file.")
+            note("This file couldn't be opened as a video. Please try a different file.")
             return
         if duration is not None and duration > MAX_SECONDS:
-            with result_side:
-                note(f"This video is {duration:.0f} seconds long. Please upload one of {MAX_SECONDS} seconds or less.")
+            note(f"This video is {duration:.0f} seconds long. Please upload one of {MAX_SECONDS} seconds or less.")
             return
 
-        score_area = result_side.container()  # above the button
-        button = result_side.empty()
+        with st.container(key="result"):
+            score_area = st.container()
+            again = st.empty()
         # "Analyze again" is only drawn after a run, so its click is read from the session state
-        if button.button("Analyze", type="primary") or st.session_state.get("again"):
+        if button.button("Analyze", type="primary", key="analyze") or st.session_state.get("again"):
             button.empty()
             analyze(path, score_area)
-            button.button("Analyze again", key="again")
+            again.button("Analyze again", key="again")
     finally:
         os.remove(path)
 
