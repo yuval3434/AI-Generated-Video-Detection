@@ -17,7 +17,21 @@ python scripts/prepare_audio_sets.py
 python scripts/evaluate_voice.py
 ```
 
-**Model choice** (celebrities, 4 s chunks, threshold 0.5)
+**Default model: `AASIST4`** ("flagged" = `prob` above 0.6, the dashboard's Likely fake; "unsure" = 0.4 to 0.6)
+
+| | `AASIST4` (default), 4 s chunks | `AIRealNet-Audio`, 8 s chunks |
+|---|---|---|
+| Fake celebrities flagged | **50 of 50** | 49 of 50 |
+| Doran clones flagged | **12 of 12** | 9 of 12 |
+| Real celebrities flagged (false alarms) | **2 of 50**, 3 unsure | 8 of 50, 6 unsure |
+| Real Doran flagged (false alarms) | 0 of 3 | 0 of 3 |
+| Real Hebrew flagged (false alarms) | 0 of 50 | 0 of 50, 2 unsure |
+| AUROC, all English | **1.000** (rounded) | 0.947 |
+| Time per file | 0.70 s | 0.23 s |
+| Download | 2.3 GB | 378 MB |
+| License | CC BY-NC 4.0, non-commercial only | MIT |
+
+**Smaller models** (celebrities, 4 s chunks, threshold 0.5)
 
 | Model | AUROC | Accuracy | False alarms | Missed fakes | False alarms, Hebrew |
 |---|---|---|---|---|---|
@@ -27,24 +41,28 @@ python scripts/evaluate_voice.py
 `Deepfake-audio-detection-V2` does worse than guessing (0.5) here, although its model card reports 99.7% accuracy on its own data.
 We checked that the labels follow its config (0 = fake) and that all weights load.
 
-**Chunk length** (`AIRealNet-Audio`; "flagged" = `prob` above 0.6, the dashboard's Likely fake)
+**Chunk length** (`AIRealNet-Audio`; the chunk length of `AASIST4` is fixed by the model)
 
 | Chunk | Real celebrities flagged | Fake celebrities flagged | Real Doran flagged | Doran clones flagged | AUROC, all English |
 |---|---|---|---|---|---|
 | 4 s | 7 of 50 | 49 of 50 | 0 of 3 | 3 of 12 | 0.930 |
-| **8 s (default)** | 8 of 50 | 49 of 50 | 0 of 3 | **9 of 12** | **0.947** |
+| **8 s** | 8 of 50 | 49 of 50 | 0 of 3 | **9 of 12** | **0.947** |
 | 12 s | 13 of 50 | 49 of 50 | 0 of 3 | 9 of 12 | 0.935 |
 
 **Takeaways**
-- Use `AIRealNet-Audio` with 8 s chunks: it flags as many clones as 12 s, with fewer false alarms.
-- Good clones can pass: at 8 s, 3 of 12 clones got a score below 0.4 (Likely real). A low score means "no signs of a fake voice found",
+- Use `AASIST4`. If the license or the size is a problem, use `AIRealNet-Audio` with 8 s chunks (`--model Modotte/AIRealNet-Audio`).
+- Good clones can still pass. `AIRealNet-Audio` scored 3 of 12 clones below 0.4 (Likely real), and the authors of `AASIST4` report
+  9 to 14% error on commercial voices such as ElevenLabs, which we have not tested. A low score means "no signs of a fake voice found",
   not "the voice is real". This is why the content check matters.
-- Noise without speech can look fake: 2 seconds of background noise before real speech scored 0.995 on its own.
+- Noise without speech can look fake: 2 seconds of background noise before real speech scored 0.995 on its own with
+  `AIRealNet-Audio` and 0.388 with `AASIST4`.
   Silence is skipped by loudness only, so a speech detector (for example Silero VAD) is the next improvement.
 
 **Limits**
 - Small test: one voice, one cloning tool, 3 real recordings. The chunk length was chosen on the same clips it is reported on.
-- In-the-Wild is public and the training sets of both models are not listed, so some clips may have been in the training data.
+- All clones come from Chatterbox. We don't know if any of the models saw Chatterbox voices in training.
+- The authors of `AASIST4` say it was not trained on In-the-Wild. The training sets of the two smaller models are not listed, so some
+  clips may have been in their training data.
 
 ## 2026-12-22 - Does combining PE_L and CLIP help under compression?
 

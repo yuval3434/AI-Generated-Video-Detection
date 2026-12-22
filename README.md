@@ -90,7 +90,7 @@ Use another one with `--model`, e.g. `python scripts/test_gend.py video.mp4 --mo
 
 ## Voice check
 
-`detectors/voice_detector.py` checks if the voice is cloned or synthetic. It cuts the audio into 8-second chunks, skips silence,
+`detectors/voice_detector.py` checks if the voice is cloned or synthetic. It cuts the audio into short chunks, skips silence,
 and the score is the mean over the chunks (1 = fake). It is not connected to the dashboard yet.
 
 ```bat
@@ -99,8 +99,8 @@ python scripts/prepare_audio_sets.py
 python scripts/evaluate_voice.py
 ```
 
-The default model is `Modotte/AIRealNet-Audio`; choose another one with `--model`. It runs Python code from its Hugging Face
-repository, so its version is pinned. Test set: [data/audio/README.md](data/audio/README.md). Results: [docs/results.md](docs/results.md).
+The default model is `lab260/AASIST4` (2.3 GB, downloaded on first use, **non-commercial use only**: CC BY-NC 4.0). A smaller one with
+an MIT license: `--model Modotte/AIRealNet-Audio`. Both run Python code from their Hugging Face repositories, so their versions are pinned. Test set: [data/audio/README.md](data/audio/README.md). Results: [docs/results.md](docs/results.md).
 
 ## Run the evaluation
 

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from detectors.voice_detector import VoiceDetector, split_chunks
+from detectors.voice_detector import AASIST4, AASIST4_WINDOW, VoiceDetector, aasist4_input, split_chunks
 from utils.audio import SAMPLE_RATE
 
 TONE = 0.3 * np.sin(np.arange(4 * SAMPLE_RATE) * 0.17).astype(np.float32)  # 4 seconds
@@ -43,3 +43,15 @@ def test_silence_gives_none(detector, monkeypatch):
 def test_no_audio_track_gives_none(detector, tiny_video, monkeypatch):
     monkeypatch.setattr("detectors.voice_detector.extract_audio", lambda path: None)
     assert detector.predict(tiny_video)["prob"] is None
+
+
+def test_aasist4_input_fills_the_window():
+    x = aasist4_input(TONE[:SAMPLE_RATE])
+    assert x.shape == (AASIST4_WINDOW,) and x.dtype == np.float32
+    assert x[1] == pytest.approx(TONE[1] - 0.97 * TONE[0])
+    assert (x[SAMPLE_RATE:2 * SAMPLE_RATE] == x[:SAMPLE_RATE]).all()  # a short chunk is repeated
+
+
+def test_aasist4_chunk_length_is_fixed():
+    with pytest.raises(ValueError):
+        VoiceDetector(AASIST4, chunk_sec=8)

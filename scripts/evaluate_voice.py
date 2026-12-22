@@ -17,7 +17,7 @@ from sklearn.metrics import accuracy_score, roc_auc_score
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from detectors.voice_detector import DEFAULT_CHUNK_SEC, DEFAULT_MODEL, MODELS, VoiceDetector  # noqa: E402
+from detectors.voice_detector import DEFAULT_MODEL, MODELS, VoiceDetector  # noqa: E402
 
 EXTENSIONS = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".mp4", ".mov", ".webm"}
 LANGUAGES = {"en": "English", "he": "Hebrew"}
@@ -62,7 +62,7 @@ def print_metrics(name, m):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", default=DEFAULT_MODEL, choices=MODELS)
-    parser.add_argument("--chunk-sec", type=float, default=DEFAULT_CHUNK_SEC)
+    parser.add_argument("--chunk-sec", type=float, help="default: the best length for the model")
     parser.add_argument("--data", type=Path, default=ROOT / "data" / "audio")
     parser.add_argument("--out", type=Path, default=ROOT / "results")
     args = parser.parse_args()
@@ -82,13 +82,13 @@ def main():
         })
 
     args.out.mkdir(parents=True, exist_ok=True)
-    name = f"voice_{args.model.split('/')[-1]}_{args.chunk_sec:g}s_{date.today().isoformat()}.csv"
+    name = f"voice_{args.model.split('/')[-1]}_{detector.chunk_sec:.3g}s_{date.today().isoformat()}.csv"
     with open(args.out / name, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
 
-    print(f"\n{args.model}, {args.chunk_sec:g} s chunks, {detector.device}, {len(rows)} files")
+    print(f"\n{args.model}, {detector.chunk_sec:.3g} s chunks, {detector.device}, {len(rows)} files")
     print_metrics("All", compute_metrics(rows))
     for language in sorted({r["language"] for r in rows}):
         print_metrics(language, compute_metrics([r for r in rows if r["language"] == language]))
