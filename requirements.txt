@@ -27,7 +27,7 @@ matplotlib
 
 # Dashboard
 streamlit
-imageio-ffmpeg  # bundled ffmpeg for converting the video preview to H.264
+imageio-ffmpeg  # bundled ffmpeg: video preview (H.264) and audio extraction (utils/audio.py)
 
 # Tests
 pytest
