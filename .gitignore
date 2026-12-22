@@ -16,6 +16,19 @@ data/fake/*
 !data/real/.gitkeep
 !data/fake/.gitkeep
 
+# Audio test set: voice recordings and clones never go to git
+data/audio/**
+!data/audio/README.md
+!data/audio/real/
+!data/audio/fake/
+!data/audio/real/.gitkeep
+!data/audio/fake/.gitkeep
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+
 *.mp4
 *.avi
 *.mov
