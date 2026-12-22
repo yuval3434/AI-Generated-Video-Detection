@@ -7,14 +7,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # project root
 
-from detectors.voice_detector import DEFAULT_MODEL, MODELS, VoiceDetector  # noqa: E402
+from detectors.voice_detector import DEFAULT_CHUNK_SEC, DEFAULT_MODEL, MODELS, VoiceDetector  # noqa: E402
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path")
     parser.add_argument("--model", default=DEFAULT_MODEL, choices=MODELS)
-    parser.add_argument("--chunk-sec", type=float, default=4.0)
+    parser.add_argument("--chunk-sec", type=float, default=DEFAULT_CHUNK_SEC)
     args = parser.parse_args()
 
     detector = VoiceDetector(args.model, args.chunk_sec)

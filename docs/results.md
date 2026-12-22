@@ -3,37 +3,48 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
-## 2026-12-22 - Voice models on In-the-Wild and FLEURS
+## 2026-12-22 - Voice check on In-the-Wild and our own clones
 
-**Setup**
-- English: 50 real + 50 fake clips from In-the-Wild, at least 8 s each. Extra check: 50 real Hebrew clips from FLEURS.
-  See [data/audio/README.md](../data/audio/README.md).
-- `prob` = mean over the chunks, silent chunks skipped, threshold 0.5. MacBook M2 (MPS).
+**Setup** (sources: [data/audio/README.md](../data/audio/README.md))
+- Celebrities: 50 real + 50 fake English clips from In-the-Wild, at least 8 s each.
+- Our own: 3 real English recordings of Doran and 12 clones of the same voice made with Chatterbox, all judged by Doran to sound
+  like the real voice. These files stay on Doran's computer, so only the celebrity rows can be reproduced by others.
+- Extra false alarm check: 50 real Hebrew clips from FLEURS. The project focuses on English.
+- `prob` = mean over the chunks, silent chunks skipped. MacBook M2 (MPS).
 
 ```bat
 python scripts/prepare_audio_sets.py
-python scripts/evaluate_voice.py --model Modotte/AIRealNet-Audio --chunk-sec 4
+python scripts/evaluate_voice.py
 ```
 
-| Model | Chunk | English AUROC | English accuracy | False alarms, English | Missed fakes, English | False alarms, Hebrew | Time / file |
-|---|---|---|---|---|---|---|---|
-| `AIRealNet-Audio` | 4 s | **0.982** | **0.920** | **7 of 50** | 1 of 50 | **0 of 50** | 0.32 s |
-| `AIRealNet-Audio` | 12 s | 0.966 | 0.840 | 16 of 50 | **0 of 50** | 1 of 50 | 0.27 s |
-| `Deepfake-audio-detection-V2` | 4 s | 0.387 | 0.340 | 24 of 50 | 42 of 50 | 14 of 50 | 0.31 s |
-| `Deepfake-audio-detection-V2` | 12 s | 0.395 | 0.380 | 22 of 50 | 40 of 50 | 15 of 50 | 0.27 s |
+**Model choice** (celebrities, 4 s chunks, threshold 0.5)
 
-The project focuses on English; Hebrew is only an extra false alarm check (no fakes, so no AUROC). The "All" line printed by the script mixes in the Hebrew real clips, so use the English line.
+| Model | AUROC | Accuracy | False alarms | Missed fakes | False alarms, Hebrew |
+|---|---|---|---|---|---|
+| `AIRealNet-Audio` | **0.982** | **0.920** | **7 of 50** | **1 of 50** | **0 of 50** |
+| `Deepfake-audio-detection-V2` | 0.387 | 0.340 | 24 of 50 | 42 of 50 | 14 of 50 |
+
+`Deepfake-audio-detection-V2` does worse than guessing (0.5) here, although its model card reports 99.7% accuracy on its own data.
+We checked that the labels follow its config (0 = fake) and that all weights load.
+
+**Chunk length** (`AIRealNet-Audio`; "flagged" = `prob` above 0.6, the dashboard's Likely fake)
+
+| Chunk | Real celebrities flagged | Fake celebrities flagged | Real Doran flagged | Doran clones flagged | AUROC, all English |
+|---|---|---|---|---|---|
+| 4 s | 7 of 50 | 49 of 50 | 0 of 3 | 3 of 12 | 0.930 |
+| **8 s (default)** | 8 of 50 | 49 of 50 | 0 of 3 | **9 of 12** | **0.947** |
+| 12 s | 13 of 50 | 49 of 50 | 0 of 3 | 9 of 12 | 0.935 |
 
 **Takeaways**
-- Use `AIRealNet-Audio` with 4 s chunks (the default). It was trained on 12 s, but 4 s gave fewer false alarms here.
-- `Deepfake-audio-detection-V2` does worse than guessing (0.5) on this set, although its model card reports 99.7% accuracy on its own data.
-  We checked that the labels follow its config (0 = fake) and that all weights load.
+- Use `AIRealNet-Audio` with 8 s chunks: it flags as many clones as 12 s, with fewer false alarms.
+- Good clones can pass: at 8 s, 3 of 12 clones got a score below 0.4 (Likely real). A low score means "no signs of a fake voice found",
+  not "the voice is real". This is why the content check matters.
+- Noise without speech can look fake: 2 seconds of background noise before real speech scored 0.995 on its own.
+  Silence is skipped by loudness only, so a speech detector (for example Silero VAD) is the next improvement.
 
 **Limits**
-- Small test: one clip is 2% of a class. The chunk length was chosen on the same clips it is reported on.
+- Small test: one voice, one cloning tool, 3 real recordings. The chunk length was chosen on the same clips it is reported on.
 - In-the-Wild is public and the training sets of both models are not listed, so some clips may have been in the training data.
-- The English speakers are celebrities and politicians. Other accents, like our own, are not tested yet.
-- "Silent" is decided by loudness only. Music or noise without speech still gets a score.
 
 ## 2026-12-12 - GenD models on SDFVD
 

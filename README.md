@@ -84,7 +84,7 @@ TODO (model team): add results, the model choice (`GenD_CLIP_L_14` or `GenD_PE_L
 
 ## Voice check
 
-`detectors/voice_detector.py` checks if the voice is cloned or synthetic. It cuts the audio into 4-second chunks, skips silence,
+`detectors/voice_detector.py` checks if the voice is cloned or synthetic. It cuts the audio into 8-second chunks, skips silence,
 and the score is the mean over the chunks (1 = fake). It is not connected to the dashboard yet.
 
 ```bat

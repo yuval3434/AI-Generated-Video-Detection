@@ -1,6 +1,6 @@
 """Run a voice model on data/audio/real and data/audio/fake and report the results, also per language.
 
-    python scripts/evaluate_voice.py --model MelodyMachine/Deepfake-audio-detection-V2 --chunk-sec 4
+    python scripts/evaluate_voice.py --model MelodyMachine/Deepfake-audio-detection-V2
 
 The language is read from the file name: <source>_<id>_<en|he>[_<number>].wav, e.g. own_doran_he_01.wav
 """
@@ -17,7 +17,7 @@ from sklearn.metrics import accuracy_score, roc_auc_score
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from detectors.voice_detector import DEFAULT_MODEL, MODELS, VoiceDetector  # noqa: E402
+from detectors.voice_detector import DEFAULT_CHUNK_SEC, DEFAULT_MODEL, MODELS, VoiceDetector  # noqa: E402
 
 EXTENSIONS = {".wav", ".mp3", ".m4a", ".flac", ".ogg", ".mp4", ".mov", ".webm"}
 LANGUAGES = {"en": "English", "he": "Hebrew"}
@@ -62,7 +62,7 @@ def print_metrics(name, m):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--model", default=DEFAULT_MODEL, choices=MODELS)
-    parser.add_argument("--chunk-sec", type=float, default=4.0)
+    parser.add_argument("--chunk-sec", type=float, default=DEFAULT_CHUNK_SEC)
     parser.add_argument("--data", type=Path, default=ROOT / "data" / "audio")
     parser.add_argument("--out", type=Path, default=ROOT / "results")
     args = parser.parse_args()

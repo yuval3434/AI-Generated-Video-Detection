@@ -22,6 +22,7 @@ MODELS = {
         "fake_label": "fake", "revision": "de3cde5a29c449bb5268814e421b46bf6ebdcd72", "remote_code": False},
 }
 DEFAULT_MODEL = "Modotte/AIRealNet-Audio"
+DEFAULT_CHUNK_SEC = 8.0  # 4 s missed more clones, 12 s gave more false alarms (docs/results.md)
 # A chunk is silent if it is much quieter than the loudest chunk of the same file (speech can be recorded very
 # quietly, so a fixed level alone drops real speech), or below a tiny absolute level (about -70 dBFS).
 SILENCE_RATIO = 0.1
@@ -46,7 +47,7 @@ def split_chunks(samples: np.ndarray, chunk_sec: float) -> list[np.ndarray]:
 
 
 class VoiceDetector:
-    def __init__(self, model_id: str = DEFAULT_MODEL, chunk_sec: float = 4.0, device: str | None = None):
+    def __init__(self, model_id: str = DEFAULT_MODEL, chunk_sec: float = DEFAULT_CHUNK_SEC, device: str | None = None):
         spec = MODELS[model_id]
         self.model_id, self.chunk_sec = model_id, chunk_sec
         self.device = device or best_device()

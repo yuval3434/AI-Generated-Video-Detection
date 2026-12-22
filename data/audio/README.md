@@ -17,8 +17,8 @@ File name: `<source>_<id>_<en|he>[_<number>].wav`. The language in the reports i
 | --- | --- | --- | --- | --- | --- | --- |
 | `itw_*_en.wav` | in use | real + fake | English | 50 + 50 | [In-the-Wild](https://huggingface.co/datasets/mueller91/In-The-Wild): celebrities and politicians, [paper](https://arxiv.org/abs/2203.16263) | CC BY-SA 4.0 (dataset page) |
 | `fleurs_*_he.wav` | in use | real | Hebrew | 50 | [FLEURS](https://huggingface.co/datasets/google/fleurs) `he_il`, dev split | CC BY 4.0 |
-| `own_<name>_en_<nn>.wav` | TODO | real | English | ~10 each | Yuval, Liam, Doran | Ours, with written consent |
-| `clone_<name>_en_<nn>.wav` | TODO | fake | English | ~10 each | Clones of our own voices, see below | Ours, with written consent |
+| `own_<name>_en_<nn>` | Doran: 3. TODO: more, and Yuval and Liam | real | English | ~10 each | Yuval, Liam, Doran | Ours, with written consent |
+| `clone_<name>_en_<nn>.wav` | Doran: 12. TODO: Yuval and Liam | fake | English | ~10 each | Clones of our own voices, see below | Ours, with written consent |
 
 Get the two public sets (no account needed, about 250 MB; the clips are chosen with a fixed seed, so everyone gets the same ones):
 
@@ -42,7 +42,7 @@ recordings or the clones, and delete them when the project ends.
 
 Tool: [Chatterbox Multilingual](https://github.com/resemble-ai/chatterbox) (MIT, runs locally).
 It is archived and no longer maintained. It needs other package versions than this project, so give it **its own venv, outside this repository**.
-The first run downloads about 3 GB. An NVIDIA GPU is recommended. TODO: we have not run these steps yet.
+The first run downloads about 3 GB. On a MacBook M2 (`device="mps"`) one 7-second clone took 15 to 90 seconds. We have not tried it on Windows yet.
 
 ```bat
 python -m venv chatterbox-venv
@@ -51,15 +51,16 @@ pip install "chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git@
 ```
 
 ```python
-import torchaudio
+import soundfile
 from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
 model = ChatterboxMultilingualTTS.from_pretrained(device="cuda", t3_model="v3")  # or "mps" / "cpu"
 wav = model.generate("Text to say", language_id="en",
                      audio_prompt_path="own_doran_en_01.wav")  # about 10 s of your own voice
-torchaudio.save("clone_doran_en_01.wav", wav, model.sr)
+soundfile.write("clone_doran_en_01.wav", wav.squeeze().cpu().numpy(), model.sr)
 ```
 
-- Say a different text than in the reference clip, and listen to every clone: one with obvious mistakes is too easy to detect.
+- Convert the reference recording to wav first. Say a different text than in it.
+- The cloned person listens to every clone and removes the ones that do not sound like them: bad clones are too easy to detect.
 - Chatterbox adds an inaudible watermark to every file. Mention it in the report, a real scammer's tool may not do that.
 - One cloning tool is a narrow test: a good score means "detects Chatterbox", not "detects every clone".
