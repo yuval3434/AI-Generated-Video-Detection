@@ -19,6 +19,7 @@ _THRESHOLDS = yaml.safe_load((Path(__file__).parent / "config.yaml").read_text()
 REAL_BELOW = _THRESHOLDS["real_below"]  # prob < REAL_BELOW  -> Likely real
 FAKE_ABOVE = _THRESHOLDS["fake_above"]  # prob > FAKE_ABOVE  -> Likely fake
 MAX_SECONDS = 60
+TOP_FACES = 3  # how many of the highest-scoring faces to show first
 FILE_TYPES = ["mp4", "mov", "webm"]
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()  # bundled ffmpeg, no system install needed
 
@@ -73,6 +74,30 @@ def verdict(prob: float) -> tuple[str, str]:
     return "Uncertain", "#f9a825"
 
 
+def show_faces(result: dict) -> None:
+    """Show the highest-scoring faces, the rest in an expander. Skipped if the detector returns no faces."""
+    faces, times = result.get("faces"), result.get("face_times")
+    if not faces or not times:
+        return
+    ranked = sorted(zip(result["per_frame"], times, faces), key=lambda x: x[0], reverse=True)
+
+    def grid(items, columns):
+        cols = st.columns(columns)
+        for i, (score, t, face) in enumerate(items):
+            cols[i % columns].image(face, caption=f"Score {score:.2f} at {int(t) // 60}:{int(t) % 60:02d}")
+
+    if ranked[0][0] < REAL_BELOW:
+        st.info("No suspicious faces were found.")
+        rest, title = ranked, "All faces"
+    else:
+        st.markdown("**Most suspicious faces**")
+        grid(ranked[:TOP_FACES], TOP_FACES)
+        rest, title = ranked[TOP_FACES:], "Other faces"
+    if rest:
+        with st.expander(f"{title} ({len(rest)})"):
+            grid(rest, 5)
+
+
 def face_section(result: dict) -> None:
     if result["prob"] is None:
         st.warning("No face found in the video, so the face check could not run.")
@@ -85,6 +110,7 @@ def face_section(result: dict) -> None:
             unsafe_allow_html=True,
         )
         st.caption("0 = real, 1 = fake")
+        show_faces(result)
 
     with st.expander("Details", expanded=True):
         c1, c2, c3 = st.columns(3)
