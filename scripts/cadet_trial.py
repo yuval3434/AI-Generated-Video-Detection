@@ -226,26 +226,25 @@ def read_scores():
 
 def auroc_interval(real, ai, seed=0):
     """AUROC and its 95% bootstrap interval. Real and AI videos are resampled separately."""
-    from sklearn.metrics import roc_auc_score
-
-    def auroc(r, a):
-        return roc_auc_score([0] * len(r) + [1] * len(a), np.concatenate([r, a]))
-
+    wins = (ai[None, :] > real[:, None]) + 0.5 * (ai[None, :] == real[:, None])  # AUROC = share of pairs won by the AI video
     rng = np.random.default_rng(seed)
-    samples = [auroc(rng.choice(real, len(real)), rng.choice(ai, len(ai))) for _ in range(RESAMPLES)]
-    return auroc(real, ai), *np.percentile(samples, [2.5, 97.5])
+    samples = [wins[np.ix_(rng.integers(0, len(real), len(real)), rng.integers(0, len(ai), len(ai)))].mean() for _ in range(RESAMPLES)]
+    return wins.mean(), *np.percentile(samples, [2.5, 97.5])
 
 
 def spearman_interval(x, y, seed=0):
-    from scipy.stats import spearmanr
+    from scipy.stats import rankdata
+
+    def spearman(a, b):
+        return np.corrcoef(rankdata(a), rankdata(b))[0, 1]
 
     rng = np.random.default_rng(seed)
     samples = []
     for _ in range(RESAMPLES):
         i = rng.integers(0, len(x), len(x))
         if len(set(x[i])) > 1:
-            samples.append(spearmanr(x[i], y[i])[0])
-    return spearmanr(x, y)[0], *np.percentile(samples, [2.5, 97.5])
+            samples.append(spearman(x[i], y[i]))
+    return spearman(x, y), *np.percentile(samples, [2.5, 97.5])
 
 
 def futility(aurocs):
