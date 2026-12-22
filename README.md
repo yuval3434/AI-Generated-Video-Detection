@@ -53,6 +53,15 @@ No NVIDIA GPU? Skip this step. The CPU version is installed in step 2. It works,
 pip install -r requirements.txt
 ```
 
+With an NVIDIA GPU, also run these two commands, and repeat them each time you install `requirements.txt` (not needed on a Mac):
+
+```bat
+pip uninstall -y onnxruntime
+pip install --force-reinstall --no-deps onnxruntime-gpu==1.21.0
+```
+
+Why: `faster-whisper` also installs the CPU package `onnxruntime`, which can overwrite `onnxruntime-gpu` (mostly when you update an existing environment), and then face detection runs on the CPU.
+
 On macOS or Linux, use `source venv/bin/activate` instead of `venv\Scripts\activate`.
 
 ## Run the dashboard
