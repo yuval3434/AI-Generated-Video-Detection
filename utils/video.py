@@ -18,11 +18,16 @@ def _native_fps(cap: cv2.VideoCapture) -> float:
     return fps if fps and fps > 0 else DEFAULT_FPS
 
 
+def _sampling_step(cap: cv2.VideoCapture, fps: float) -> int:
+    """Take every how-many-th frame to get ~fps frames per second."""
+    return max(1, round(_native_fps(cap) / fps))
+
+
 def sample_frames(video_path: str, fps: float = 1, max_frames: int = 60) -> list[np.ndarray]:
     """Return up to max_frames RGB uint8 frames, shape (H, W, 3), taken at ~fps per second."""
     cap = _open(video_path)
     try:
-        step = max(1, round(_native_fps(cap) / fps))
+        step = _sampling_step(cap, fps)
         frames, index = [], 0
         while len(frames) < max_frames:
             ok, frame = cap.read()
@@ -37,6 +42,16 @@ def sample_frames(video_path: str, fps: float = 1, max_frames: int = 60) -> list
     if not frames:
         raise ValueError(f"No frames could be read from video: {video_path}")
     return frames
+
+
+def frame_times(video_path: str, n_frames: int, fps: float = 1) -> list[float]:
+    """Return the time in seconds of the first n_frames frames that sample_frames picks at the same fps."""
+    cap = _open(video_path)
+    try:
+        step, native_fps = _sampling_step(cap, fps), _native_fps(cap)
+    finally:
+        cap.release()
+    return [i * step / native_fps for i in range(n_frames)]
 
 
 def video_duration(video_path: str) -> float | None:

@@ -1,5 +1,10 @@
-# Shared settings, read by app.py and scripts/evaluate.py. Change thresholds here only.
+# Shared settings, read by app.py, scripts/evaluate.py and detectors/gend_detector.py. Change them here only.
 thresholds:
   real_below: 0.4  # prob < real_below -> "Likely real"
   fake_above: 0.6  # prob > fake_above -> "Likely fake". In between -> "Uncertain"
   binary: 0.5      # single cut-off used for plain accuracy in the evaluation
+
+gend:
+  # Default GenD weights. Options: yermandy/GenD_PE_L, yermandy/GenD_CLIP_L_14,
+  # yermandy/GenD_DINOv3_L (needs approved access to Meta's DINOv3 on Hugging Face). See docs/results.md.
+  model: yermandy/GenD_PE_L

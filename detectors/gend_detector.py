@@ -5,11 +5,13 @@ RetinaFace (det_10g, threshold 0.5) -> largest face -> align_face(scale=1.3, ori
 -> RGB PIL image -> model.feature_extractor.preprocess -> softmax(logits)[1] = P(fake).
 """
 import time
+from pathlib import Path
 
 import cv2
 import numpy as np
 import onnxruntime
 import torch
+import yaml
 from huggingface_hub import hf_hub_download
 from PIL import Image
 
@@ -17,8 +19,11 @@ from detectors.base import Detector
 from detectors.gend_lib.align import align_face
 from detectors.gend_lib.modeling_gend import GenD
 from detectors.gend_lib.retinaface import RetinaFace
+from utils.video import frame_times
 
 FAKE_INDEX = 1  # app/run.py: p_fake = probs[1]
+DISPLAY_SIZE = 224  # max side of the face copies returned for display
+CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 
 
 def load_face_detector(det_thresh: float = 0.5) -> RetinaFace:
@@ -37,12 +42,22 @@ def load_face_detector(det_thresh: float = 0.5) -> RetinaFace:
     return detector
 
 
+def display_copy(face: Image.Image) -> np.ndarray:
+    """Small RGB uint8 copy for the dashboard. The original face, which the model scores, is not changed."""
+    small = face.copy()
+    small.thumbnail((DISPLAY_SIZE, DISPLAY_SIZE))
+    return np.asarray(small)
+
+
 class GenDDetector(Detector):
-    def __init__(self, model_id: str = "yermandy/GenD_CLIP_L_14", fps: float = 1, max_frames: int = 60,
+    def __init__(self, model_id: str | None = None, fps: float = 1, max_frames: int = 60,
                  face_thresh: float = 0.5, scale: float = 1.3, batch_size: int = 16, sample_frames=None):
         if sample_frames is None:
             from utils.video import sample_frames  # shared frame sampler (utils/video.py)
         self.sample_frames = sample_frames
+        if model_id is None:  # default model is set in config.yaml
+            model_id = yaml.safe_load(CONFIG.read_text())["gend"]["model"]
+        self.model_id = model_id
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.model = GenD.from_pretrained(model_id).eval().to(self.device)
         self.face_detector = load_face_detector(face_thresh)
@@ -71,7 +86,9 @@ class GenDDetector(Detector):
     def predict(self, video_path: str) -> dict:
         start = time.perf_counter()
         frames = self.sample_frames(video_path, fps=self.fps, max_frames=self.max_frames)
-        faces = [f for f in map(self.crop_face, frames) if f is not None]
+        times = frame_times(video_path, len(frames), fps=self.fps)
+        crops = [(face, t) for face, t in zip(map(self.crop_face, frames), times) if face is not None]
+        faces = [face for face, _ in crops]
         per_frame = self.fake_probs(faces) if faces else []  # only frames where a face was found
         return {
             "prob": float(np.mean(per_frame)) if per_frame else None,
@@ -79,4 +96,7 @@ class GenDDetector(Detector):
             "frames_with_face": len(faces),
             "per_frame": per_frame,
             "time_sec": round(time.perf_counter() - start, 3),
+            # Optional extras for the dashboard, same order as per_frame
+            "faces": [display_copy(face) for face in faces],
+            "face_times": [t for _, t in crops],
         }

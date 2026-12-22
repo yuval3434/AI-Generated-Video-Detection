@@ -80,7 +80,8 @@ Try it on one video:
 python scripts/test_gend.py path\to\video.mp4
 ```
 
-TODO (model team): add results, the model choice (`GenD_CLIP_L_14` or `GenD_PE_L`) and any fine-tuning here.
+Default model: `yermandy/GenD_PE_L` (AUROC 0.957 on SDFVD, see [docs/results.md](docs/results.md)). It is set in `config.yaml` (`gend.model`).
+Use another one with `--model`, e.g. `python scripts/test_gend.py video.mp4 --model yermandy/GenD_CLIP_L_14`.
 
 ## Voice check
 
@@ -166,6 +167,7 @@ the dummy detector output format, and the evaluation metrics on a fake CSV.
 | `scripts/evaluate.py` | Runs a detector on the test set and saves the results |
 | `scripts/test_gend.py` | Runs GenD on one video |
 | `scripts/compare_aggregation.py` | Compares mean / median / trimmed mean / max of the per-frame scores from an evaluation CSV |
+| `scripts/compare_ensemble.py` | Compares single GenD models with averages of their scores, from the latest evaluation CSVs |
 | `scripts/prepare_sdfvd.py` | Copies the SDFVD download into `data/real` and `data/fake` |
 | `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |
 | `results/` | Evaluation output (CSV and PNG), not in git. Summary in [docs/results.md](docs/results.md) |
