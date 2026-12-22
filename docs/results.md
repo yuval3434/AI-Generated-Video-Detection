@@ -3,6 +3,22 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
+## 2026-12-22 - Do CLIP and DINOv3 survive compression better than PE_L?
+
+`GenD_PE_L` was chosen on clean video only. Here `GenD_CLIP_L_14` and `GenD_DINOv3_L` score the same 200 files as in the section below
+(40 videos, five versions). The next step is the same test on files really sent through WhatsApp.
+
+**SDFVD videos come in pairs.** Every fake `vsN` is a face swap of the real clip `vN`: all 53 pairs, so 20 pairs among these 40 videos.
+Found by comparing whole frames: for each fake, the nearest real clip has the same number and the next one is much further away.
+Real and fake videos are therefore not independent, and the bootstrap here resamples each pair together.
+
+**Decision rule** (written before the other two models scored any of these files)
+
+- A model is a candidate to replace `GenD_PE_L` only if the 95% interval of the paired AUROC difference (model - PE) is entirely above 0
+  in the moderate version **and** on the WhatsApp copies. Until the WhatsApp copies are scored, no model can pass.
+- Even then the default does not change without a second dataset.
+- The shift between the control and the original files is reported for each model. The files are fixed, so it does not stop the run.
+
 ## 2026-12-22 - Does lower video quality cause GenD_PE_L errors?
 
 **Hypotheses** (from the 9 real SDFVD videos labelled Likely fake): small faces and video compression raise the score of real videos.
