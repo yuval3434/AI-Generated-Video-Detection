@@ -1,0 +1,186 @@
+"""Build and check the transcript sets in data/transcripts/ (format: data/transcripts/README.md).
+
+    python scripts/prepare_transcripts.py build my_items.csv blind.jsonl   # hand-written CSV -> JSONL with times
+    python scripts/prepare_transcripts.py check blind.jsonl                # format of one file
+    python scripts/prepare_transcripts.py check                            # dev and test: format, counts, near copies
+"""
+
+import argparse
+import csv
+import json
+import re
+import sys
+from collections import Counter
+from difflib import SequenceMatcher
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+DATA = ROOT / "data" / "transcripts"
+CATEGORIES = ["request for money", "urgency", "secrecy", "request for details", "guaranteed profit", "impersonation"]
+SCAM_TYPES = ["investment", "family_emergency", "bank_police", "giveaway", "romance", "tech_support"]
+HARD_TYPES = ["ad", "charity", "bank_safety", "scam_news", "small_favour"]
+STYLES = ["clean", "asr"]
+FIELDS = ["id", "label", "type", "hard", "style", "source", "categories", "text"]  # CSV columns
+COUNTS = {"dev": (20, 20, 0), "test": (50, 50, 20)}  # scam, normal, at least this many hard normal
+WORD_SECONDS = 0.4  # about 150 words per minute
+PAUSE_SECONDS = 1.2  # "|" in the text. Longer than MAX_PAUSE in utils/transcriber.py, so it ends a sentence
+MAX_SIMILARITY = 0.6
+
+
+def to_sentences(text: str) -> list[dict]:
+    """Give every word an invented time and split with the function the app uses. "|" is a long pause."""
+    from utils.transcriber import split_sentences  # slow import, only needed here
+
+    words, now = [], 0.0
+    for token in text.replace("|", " | ").split():
+        if token == "|":
+            now += PAUSE_SECONDS
+            continue
+        words.append(SimpleNamespace(start=round(now, 2), end=round(now + WORD_SECONDS, 2), word=" " + token))
+        now += WORD_SECONDS
+    return split_sentences(words)
+
+
+def build(source: Path, target: Path) -> None:
+    with open(source, encoding="utf-8-sig", newline="") as f:  # utf-8-sig: Excel adds a BOM
+        rows = list(csv.DictReader(f))
+    items = []
+    for number, row in enumerate(rows, start=2):
+        missing = [field for field in FIELDS if row.get(field) is None]
+        if missing:
+            raise ValueError(f"{source.name} line {number}: missing columns {missing}")
+        row = {field: row[field].strip() for field in FIELDS}
+        scam = row["label"] == "scam"
+        items.append({
+            "id": row["id"], "label": row["label"], "type": row["type"], "hard": row["hard"].lower() in ("yes", "true", "1"),
+            "style": row["style"], "source": row["source"],
+            "categories": [c.strip() for c in row["categories"].split(";") if c.strip()] if scam else None,
+            "sentences": to_sentences(row["text"]),
+        })
+    problems = check_items(items)
+    if problems:
+        raise ValueError("Nothing written:\n" + "\n".join(problems))
+    target.write_text("".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items), encoding="utf-8", newline="\n")
+
+
+def load(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def full_text(item: dict) -> str:
+    return " ".join(s["text"] for s in item["sentences"])
+
+
+def check_items(items: list[dict]) -> list[str]:
+    """Return the format problems, empty if there are none."""
+    problems = [f"{id_}: id is used {n} times" for id_, n in Counter(i["id"] for i in items).items() if n > 1]
+    for item in items:
+        def bad(message):
+            problems.append(f"{item['id']}: {message}")
+
+        if not item["id"]:
+            bad("empty id")
+        if item["label"] not in ("scam", "normal"):
+            bad(f"label {item['label']!r} is not scam or normal")
+        if item["style"] not in STYLES:
+            bad(f"style {item['style']!r} is not one of {STYLES}")
+        if not item["source"]:
+            bad("empty source")
+        if item["label"] == "scam":
+            if item["type"] not in SCAM_TYPES:
+                bad(f"type {item['type']!r} is not one of {SCAM_TYPES}")
+            if item["hard"]:
+                bad("hard is only for normal items")
+            if not item["categories"]:
+                bad("a scam item needs at least one category")
+            for category in item["categories"] or []:
+                if category not in CATEGORIES:
+                    bad(f"unknown category {category!r}")
+        elif item["hard"] != (item["type"] in HARD_TYPES):
+            bad(f"hard must be yes for the types {HARD_TYPES}, and only for them")
+        if not item["sentences"]:
+            bad("no text")
+        last = 0.0
+        for s in item["sentences"]:
+            if not s["text"].strip() or not last <= s["start"] < s["end"]:
+                bad(f"bad sentence {s}")
+            last = s["end"]
+        if last > 60:
+            bad(f"{last:.0f} seconds long, the app accepts up to 60")
+    return problems
+
+
+def check_counts(name: str, items: list[dict]) -> list[str]:
+    scam, normal, hard = COUNTS[name]
+    found = Counter(i["label"] for i in items)
+    problems = []
+    if (found["scam"], found["normal"]) != (scam, normal):
+        problems.append(f"{name}: {found['scam']} scam + {found['normal']} normal, expected {scam} + {normal}")
+    if sum(i["hard"] for i in items) < hard:
+        problems.append(f"{name}: fewer than {hard} hard items")
+    missing = set(SCAM_TYPES) - {i["type"] for i in items}
+    return problems + ([f"{name}: no items of type {sorted(missing)}"] if missing else [])
+
+
+def near_copies(items: list[dict]) -> list[str]:
+    """Pairs of items with almost the same words, within a set or between sets."""
+    words = [(i["id"], re.findall(r"[a-z']+", full_text(i).lower())) for i in items]
+    problems = []
+    for n, (id_a, a) in enumerate(words):
+        for id_b, b in words[n + 1:]:
+            matcher = SequenceMatcher(None, a, b, autojunk=False)
+            if matcher.quick_ratio() > MAX_SIMILARITY and matcher.ratio() > MAX_SIMILARITY:
+                problems.append(f"{id_a} and {id_b} are near copies")
+    return problems
+
+
+def summary(name: str, items: list[dict]) -> str:
+    lines = [f"{name}: {len(items)} items"]
+    for label in ("scam", "normal"):
+        group = [i for i in items if i["label"] == label]
+        if group:
+            lengths = sorted(len(full_text(i).split()) for i in group)
+            lines.append(f"  {label}: {len(group)}, hard {sum(i['hard'] for i in group)}, "
+                         f"asr {sum(i['style'] == 'asr' for i in group)}, "
+                         f"words {lengths[0]}-{lengths[-1]} (median {lengths[len(lengths) // 2]}), "
+                         f"types {dict(Counter(i['type'] for i in group))}")
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    build_args = commands.add_parser("build")
+    build_args.add_argument("csv", type=Path)
+    build_args.add_argument("jsonl", type=Path)
+    commands.add_parser("check").add_argument("jsonl", type=Path, nargs="?")
+    args = parser.parse_args()
+
+    if args.command == "build":
+        try:
+            build(args.csv, args.jsonl)
+        except ValueError as e:
+            sys.exit(str(e))
+        print(summary(args.jsonl.name, load(args.jsonl)))
+        return
+    if args.jsonl:
+        items = load(args.jsonl)
+        problems = check_items(items)
+        print(summary(args.jsonl.name, items))
+    else:
+        sets = {name: load(DATA / f"{name}.jsonl") for name in COUNTS}
+        everything = [i for items in sets.values() for i in items]
+        problems = check_items(everything) + near_copies(everything)
+        for name, items in sets.items():
+            problems += check_counts(name, items)
+            print(summary(name, items))
+    if problems:
+        sys.exit("\n".join(problems))
+    print("OK")
+
+
+if __name__ == "__main__":
+    main()
