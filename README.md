@@ -149,6 +149,7 @@ the dummy detector output format, and the evaluation metrics on a fake CSV.
 | `scripts/test_gend.py` | Runs GenD on one video |
 | `scripts/compare_aggregation.py` | Compares mean / median / trimmed mean / max of the per-frame scores from an evaluation CSV |
 | `scripts/compare_ensemble.py` | Compares single GenD models with averages of their scores, from the latest evaluation CSVs |
+| `scripts/analyze_false_alarms.py` | Contact sheets and measurements of real videos labelled Likely fake, against the lowest-scoring ones |
 | `scripts/prepare_sdfvd.py` | Copies the SDFVD download into `data/real` and `data/fake` |
 | `data/` | Test set folders `real/` and `fake/`, and [data/README.md](data/README.md) with sources and licenses (videos are not in git) |
 | `results/` | Evaluation output (CSV and PNG), not in git. Summary in [docs/results.md](docs/results.md) |
