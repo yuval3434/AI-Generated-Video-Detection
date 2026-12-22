@@ -125,16 +125,17 @@ def score_chart(per_frame: list[float]) -> alt.Chart:
 def face_section(result: dict) -> None:
     if result["prob"] is None:
         st.warning("No face found in the video, so the face check could not run.")
-    else:
-        label, color = verdict(result["prob"])
-        st.markdown(
-            f"<div style='font-size:4rem;font-weight:700;color:{color};line-height:1'>"
-            f"{result['prob']:.2f}</div>"
-            f"<div style='font-size:1.5rem;color:{color}'>{label}</div>",
-            unsafe_allow_html=True,
-        )
-        st.caption("0 = real, 1 = fake")
-        show_faces(result)
+        return
+
+    label, color = verdict(result["prob"])
+    st.markdown(
+        f"<div style='font-size:4rem;font-weight:700;color:{color};line-height:1'>"
+        f"{result['prob']:.2f}</div>"
+        f"<div style='font-size:1.5rem;color:{color}'>{label}</div>",
+        unsafe_allow_html=True,
+    )
+    st.caption("0 = real, 1 = fake")
+    show_faces(result)
 
     with st.expander("Details", expanded=True):
         c1, c2, c3 = st.columns(3)
