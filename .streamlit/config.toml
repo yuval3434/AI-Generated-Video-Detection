@@ -5,6 +5,9 @@ enableStaticServing = true  # serves the fonts in static/fonts
 [client]
 toolbarMode = "minimal"
 
+[browser]
+gatherUsageStats = false
+
 [theme]  # light mode only
 base = "light"
 primaryColor = "#B3342D"
