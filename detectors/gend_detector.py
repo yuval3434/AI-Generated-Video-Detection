@@ -35,8 +35,11 @@ def load_face_detector(det_thresh: float = 0.5) -> RetinaFace:
         revision="ae4357741af379482690fe3e0f2fa6fd32ba33b4",
     )
     providers = ["CPUExecutionProvider"]
-    if torch.cuda.is_available() and "CUDAExecutionProvider" in onnxruntime.get_available_providers():
-        providers.insert(0, "CUDAExecutionProvider")
+    if torch.cuda.is_available():
+        if "CUDAExecutionProvider" in onnxruntime.get_available_providers():
+            providers.insert(0, "CUDAExecutionProvider")
+        else:
+            print("Warning: onnxruntime has no GPU support, so face detection runs on the CPU. See Setup, step 2 in README.md.")
     detector = RetinaFace(model_file, providers=providers)
     detector.prepare(ctx_id=0, nms_thresh=0.4, input_size=(640, 640), det_thresh=det_thresh)
     return detector
