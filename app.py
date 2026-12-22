@@ -14,6 +14,7 @@ import streamlit as st
 import yaml
 
 from utils.audio import extract_audio
+from utils.faces import split_suspicious
 from utils.transcriber import LANGUAGES, Transcriber
 from utils.video import video_duration
 
@@ -26,7 +27,7 @@ _THRESHOLDS = yaml.safe_load((ROOT / "config.yaml").read_text())["thresholds"]
 REAL_BELOW = _THRESHOLDS["real_below"]  # prob < REAL_BELOW  -> Likely real
 FAKE_ABOVE = _THRESHOLDS["fake_above"]  # prob > FAKE_ABOVE  -> Likely fake
 MAX_SECONDS = 60
-TOP_FACES = 3  # how many of the highest-scoring faces to show first
+TOP_FACES = 3  # show at most this many suspicious faces (score >= REAL_BELOW)
 FACE_SIZE = 160  # pixels, the same for every face image
 FILE_TYPES = ["mp4", "mov", "webm"]
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()  # bundled ffmpeg, no system install needed
@@ -119,26 +120,25 @@ def show_score(result: dict) -> None:
 
 
 def show_faces(result: dict) -> None:
-    """Show the highest-scoring faces, the rest in an expander. Skipped if the detector returns no faces."""
+    """Show the suspicious faces, the rest in an expander. Skipped if the detector returns no faces."""
     faces, times = result.get("faces"), result.get("face_times")
     if not faces or not times:
         return
-    ranked = sorted(zip(result["per_frame"], times, faces), key=lambda x: x[0], reverse=True)
+    scores = result["per_frame"]
+    suspicious, rest = split_suspicious(scores, REAL_BELOW, TOP_FACES)
 
-    def row(items):
+    def row(indexes):
         with st.container(horizontal=True):  # wraps in a narrow window
-            for score, t, face in items:
-                st.image(face, caption=f"Score {score:.2f} at {time_label(t)}", width=FACE_SIZE)
+            for i in indexes:
+                st.image(faces[i], caption=f"Score {scores[i]:.2f} at {time_label(times[i])}", width=FACE_SIZE)
 
     section("Suspicious faces")
-    if ranked[0][0] < REAL_BELOW:
-        note("No suspicious faces were found.")
-        rest, title = ranked, "All faces"
+    if suspicious:
+        row(suspicious)
     else:
-        row(ranked[:TOP_FACES])
-        rest, title = ranked[TOP_FACES:], "Other faces"
+        note("No suspicious faces were found.")
     if rest:
-        with st.expander(f"{title} ({len(rest)})"):
+        with st.expander(f"{'Other' if suspicious else 'All'} faces ({len(rest)})"):
             row(rest)
 
 
@@ -254,8 +254,12 @@ def main() -> None:
             return
 
         score_area = result_side.container()  # above the button
-        if result_side.button("Analyze", type="primary"):
+        button = result_side.empty()
+        # "Analyze again" is only drawn after a run, so its click is read from the session state
+        if button.button("Analyze", type="primary") or st.session_state.get("again"):
+            button.empty()
             analyze(path, score_area)
+            button.button("Analyze again", key="again")
     finally:
         os.remove(path)
 
