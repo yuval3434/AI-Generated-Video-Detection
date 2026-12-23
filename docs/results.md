@@ -5,7 +5,8 @@ this file keeps the summary. Add a new section for every run that matters.
 
 ## 2026-12-22 - Scam signs in the transcript: rule written before any detector code
 
-**Status: the score is locked: Qwen3.5-4B (Q4_K_M) alone, prompt v2, thinking off, limit 0.7. `test.jsonl` and the blind set have not been scored.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
+**Status: locked. Score: Qwen3.5-4B (Q4_K_M) alone, prompt v2, thinking off, prompt cache off, limit 0.7. Signs: check s1, all categories named.
+`test.jsonl` and the blind set have not been scored. They will be run together, once.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
 
 **What will be compared:** A = keywords, B = a local language model, and A and B combined. Each gives a score from 0 to 1 (1 = scam).
 
@@ -72,6 +73,37 @@ does this quote support this category? If not, the sign is dropped. This step ca
   **By text (scams only):** the same for the categories labelled in the data; optional ones are not mistakes.
 - The version with the highest precision over all quotes is chosen, if it keeps at least 70% of the supported signs. A missing sign is better than a wrong one.
 - A category with a precision by quote below 80% after this step is not named: only its quote is shown.
+
+**Result of version s1** (135 signs, before -> after)
+
+| Category | Precision by quote | Recall by quote | Precision by text | Recall by text |
+| --- | --- | --- | --- | --- |
+| request for money | 18/20 -> 14/14 | 18/18 -> 14/18 | 15/15 -> 9/9 | 11/13 -> 9/13 |
+| urgency | 16/27 -> 16/18 | 16/16 -> 16/16 | 12/22 -> 11/13 | 10/10 -> 10/10 |
+| secrecy | 9/32 -> 7/7 | 9/9 -> 7/9 | 8/29 -> 5/5 | 4/4 -> 3/4 |
+| request for details | 15/26 -> 9/9 | 15/15 -> 9/15 | 13/23 -> 8/9 | 6/6 -> 5/6 |
+| guaranteed profit | 8/14 -> 6/6 | 8/8 -> 6/8 | 11/13 -> 6/6 | 7/8 -> 6/8 |
+| impersonation | 13/16 -> 13/14 | 13/13 -> 13/13 | 12/14 -> 12/12 | 11/28 -> 11/28 |
+| **all** | **79/135 (59%) -> 65/68 (96%)** | 79/79 -> 65/79 (82%) | 71/116 -> 51/54 | 49/69 -> 44/69 (64%) |
+
+- s1 is used. The second version was not needed, and more tuning on the same quotes would only fit them better.
+- The lowest precision by quote is urgency, 16/18 (89%). So every category is named. The counts are small.
+- Added time: the median goes from 5.3 to 6.4 s per text, the longest from 7.4 to 11.2 s. For a text with signs, about 2 s.
+- **11 of the 42 texts with a score of 0.7 or higher have no sign left**, all of them subtle scams from `dev_hard`. The user then reads:
+  "The model finds this very suspicious, but we found no quote that clearly shows why."
+- The step checks only the signs that the model gave. It cannot add missing ones: 17 of 28 expected impersonation signs are never found.
+- A quote that is only acted out, like the cloned voice in `dev_hard-normal-16`, still counts as supported, because the step sees only the quote.
+
+**The prompt cache is off.** The first full run with this step gave another score for 15 of 90 texts. The reason was not the step itself but the prompt cache
+of llama.cpp: with it, a score also depends on the texts checked before. We turned it off and ran all 90 texts again, without and with the step:
+**90 of 90 scores are the same.** Compared with the older numbers for v2 in this file (cache on), 14 scores moved and 4 crossed 0.7,
+2 in each direction. The totals did not change: 40/45 caught, 2/45 false alarms. AUROC is 0.952 instead of 0.965.
+The numbers for v1, v3 and Granite were measured with the cache on and were not repeated.
+
+The scams missed with the locked settings: `dev_hard-scam-06` (0.65), `-09` (0.45), `-10` (0.65), `-19` (0.1), `-20` (0.1).
+The false alarms: `dev_hard-normal-16` (0.95), `-18` (0.85).
+
+**GPU and CPU.** On the CPU the rounding is different, so scores can differ from the GPU. We compared 14 of the 15 texts that had moved most easily: 7 scores were different, and one crossed 0.7 (`dev_hard-scam-02`, 0.85 on the GPU and 0.45 on the CPU). Texts near the limit can therefore get another result on another computer. All reported numbers, and the final run on test and blind, are from the GPU. With the cache off, the CPU needs about 25 to 30 s per text before the check of the signs, not the 10 s measured earlier with the cache on.
 
 ### Method B (small local models) on dev + dev_hard
 
