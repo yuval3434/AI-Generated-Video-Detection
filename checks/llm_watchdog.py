@@ -4,6 +4,7 @@ checks/llm_server.py starts llama-server through this file. The pipe closes when
 parent is killed, so no llama-server stays in memory. Windows and macOS do not stop child programs by themselves.
 """
 
+import os
 import signal
 import subprocess
 import sys
@@ -15,7 +16,8 @@ def main() -> int:
     process = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL)
 
     def stop_with_parent():
-        sys.stdin.buffer.read()  # returns when the pipe closes
+        while os.read(0, 1024):  # returns nothing when the pipe closes. sys.stdin would hold a lock at exit
+            pass
         process.terminate()
         try:
             process.wait(timeout=10)

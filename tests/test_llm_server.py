@@ -99,5 +99,6 @@ def test_second_server_is_refused(port):
 
 
 def test_program_that_does_not_start(port):
-    with pytest.raises(RuntimeError, match="did not start"):
+    with pytest.raises(RuntimeError, match="did not start") as error:
         LocalServer(sys.executable, "no_such_module", port=port).__enter__()
+    assert "no_such_module" in str(error.value) and "Fatal Python error" not in str(error.value)
