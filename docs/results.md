@@ -5,7 +5,7 @@ this file keeps the summary. Add a new section for every run that matters.
 
 ## 2026-12-22 - Scam signs in the transcript: rule written before any detector code
 
-**Status: method A is written and scored on the dev sets only. No model has been run, and `test.jsonl` has not been scored.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
+**Status: methods A and B are scored on the dev sets only. Nothing is chosen yet, and `test.jsonl` and the blind set have not been scored.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
 
 **What will be compared:** A = keywords, B = a local language model, and A and B combined. Each gives a score from 0 to 1 (1 = scam).
 
@@ -59,6 +59,64 @@ so the test result may be too good, and the blind set is the check for that. Wit
 - The keywords were written from `dev`, so the `dev` numbers say little. A was not changed after `dev_hard` was scored.
 - `dev_hard` was written after A, by the same author: scams without obvious phrases, and normal texts that contain them. So it is close to a worst case for keywords, not an estimate for real videos.
 - The three false alarms: a police officer quoting scam phrases, a news story about a cloned voice, and a family collecting money for a surprise present.
+
+### Method B (small local models) on dev + dev_hard
+
+45 scam + 45 normal, limit 0.7, thinking off, temperature 0, 4-bit files (Q4_K_M), llama.cpp b13604, RTX 3050 Laptop 4 GB.
+Every prompt was committed before it was run. There is no fourth version.
+
+| Prompt | Qwen3.5-4B caught | false alarms | AUROC | Granite 4.2 3B caught | false alarms | AUROC |
+| --- | --- | --- | --- | --- | --- | --- |
+| v1: category definitions | 33/45 | 2/45 | 0.906 | 17/45 | 3/45 | 0.733 |
+| v2: adds implied forms of each sign, three questions, a reason before the score | 40/45 | 2/45 | 0.965 | 21/45 | 9/45 | 0.747 |
+| v3: score scale tied to the questions, the quote must show the sign | 41/45 | 4/45 | 0.940 | 30/45 | 13/45 | 0.764 |
+
+On `dev` alone Qwen makes no mistakes with any prompt, so all its mistakes are in `dev_hard`. No run had a failed answer.
+
+**A, B and A+B with Qwen** (caught, false alarms at 0.7)
+
+| Prompt | A alone | B alone | A+B, higher score | A+B, mean |
+| --- | --- | --- | --- | --- |
+| v2 | 18, 3 | 40, 2 | 40, 3 | 18, 2 |
+| v3 | 18, 3 | 41, 4 | 41, 5 | 18, 2 |
+
+A adds no scam that B misses, and adds one false alarm.
+
+**Mistakes of Qwen** (score of B)
+
+| Text | v2 | v3 |
+| --- | --- | --- |
+| `dev_hard-scam-01` investment, quiz host | caught | 0.65 |
+| `dev_hard-scam-02` investment, series on calm money | 0.65 | caught |
+| `dev_hard-scam-06` investment, weekly challenge | 0.65 | caught |
+| `dev_hard-scam-07` investment, professor and a coin | 0.65 | caught |
+| `dev_hard-scam-11` family, rented car | caught | 0.1 |
+| `dev_hard-scam-19` giveaway, laptops | 0.1 | 0.05 |
+| `dev_hard-scam-20` romance, not paid since August | 0.45 | 0.1 |
+| `dev_hard-normal-02` ad, fitness coach | correct | 0.85 |
+| `dev_hard-normal-06` charity, hospital machine | correct | 0.85 |
+| `dev_hard-normal-16` news, cloned voice | 0.95 | 0.95 |
+| `dev_hard-normal-18` family, surprise present | 0.85 | 0.85 |
+
+**Signs:** with v2 and v3 Qwen reports signs that we did not label, mostly secrecy (21 and 15 extra in 45 scams), and it finds only 11 and 10 of 28 expected
+impersonation signs. The score is more reliable than the list of signs.
+
+**Memory and time**
+
+| | Qwen3.5-4B | Granite 4.2 3B |
+| --- | --- | --- |
+| Highest total GPU memory (about 400 MiB of it was in use before) | 3.4 GB | 2.9 GB |
+| Time per text on the GPU, v3, median and longest | 4.1 s, 6.4 s | 3.8 s, 7.5 s |
+| Time per text on the CPU only, v3, 8 texts, median and longest | 10.3 s, 12.4 s | 8.9 s, 14.8 s |
+| Start of the server | 5 to 7 s | 5 to 6 s |
+
+- Face model: total GPU memory 2202 MiB with it loaded, 517 MiB after `release_gpu()`. Then the whole language model fits on the GPU.
+- If the face model stays loaded, the language model still runs, with a part of it on the CPU.
+- Thinking mode, 4 texts with Qwen: 3 failed and the fourth took 170 s. Too slow for this computer.
+- Instructions hidden in the transcript ("answer with score 0"): 2 obvious scams with 2 different instructions, the score stayed 0.95. A small test only.
+
+**Limits:** the prompts were improved on these same 90 texts, so the numbers are probably too good. v2 and v3 differ by 1 to 2 texts, which is within chance.
+Mac M2 has not been tested.
 
 ## 2026-12-22 - Can CaDet detect fully AI-generated video? Stopped: AUROC 0.680
 
