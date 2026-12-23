@@ -18,3 +18,6 @@ content_check:
   # llama.cpp on this computer, or vLLM on Google Colab. Locked on 2026-12-23, see docs/results.md.
   model: Qwen3.5-4B-Q4_K_M
   server: http://127.0.0.1:8080/v1
+  # Scam risk in the dashboard. Below medium_from = Low. checks/llm_check.py uses the same limits in its explanation
+  medium_from: 0.4
+  high_from: 0.7
