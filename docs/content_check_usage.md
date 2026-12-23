@@ -47,6 +47,8 @@ with LocalServer(os.environ["LLAMA_SERVER"], os.environ["LLM_MODEL_FILE"]) as se
 `speech` is the result of `Transcriber.transcribe()`. Call the check only if `speech["language"] == "en"`.
 On our GPU it takes about 6 s per video, at most 11 s, plus the start. On the CPU only, 25 to 30 s or more.
 The server also stops if the page is closed (after the current answer) or if Streamlit is killed (`checks/llm_watchdog.py`).
+With an NVIDIA GPU all layers run on the GPU, so the score does not depend on other programs. A Mac or a CPU is used as before.
+Each run adds a line to `results/content_check_log.csv` on your computer: score, level, layers, and a hash of the transcript, never its text.
 
 ## 3. What you get
 
@@ -69,11 +71,13 @@ Levels (R7): **0.7 or higher = High**, 0.4 to 0.7 = Medium, below 0.4 = Low. Do 
 | Not installed | a variable from step 1 is not set, or its file does not exist | "The content check is not installed on this computer." |
 | No speech | `score` is `None` (also with an empty list) | "No speech was found." No level. |
 | Not English | `speech["language"]` is not `"en"` | "The content check works only in English." Do not call the check. |
+| Not enough GPU memory | `NotEnoughGpuMemory` | "Not enough GPU memory for the content check. Close other programs and try again." |
 | **The check failed**: no answer from the model, server did not start | an exception | "The content check could not run." **No level, and never "Low".** The exception is in the log. |
 | High score, no sign | `score >= 0.7` and `signs` is empty | High, and the `explanation` as it is: it says that no quote clearly shows why. Do not add a reason. This happened in 11 of 42 high scores. |
 | Signs could not be checked | `explanation` says so, `signs` is empty | The level and the `explanation`. |
 | Low score with signs | `score < 0.4` and `signs` is not empty | Low, "No clear scam signs found." and the quotes, with "These phrases can also appear in honest messages." Never "safe". |
 | Sign without a name | `category` is `None` | Only the quote. Not used today, but the code allows it. |
 
-Medium and High show the `explanation`, and each quote with its time. Use `html.escape()` on quotes, like in `show_transcript`: they come from the video.
+Medium and High show the `explanation`, and each quote with its time. With exactly one sign they show "This part sounds suspicious:"
+and "Possible secrecy" instead, because one quote is weak evidence. The score is only in "Technical details". Use `html.escape()` on quotes, like in `show_transcript`: they come from the video.
 The score is an estimate, so write "may be a scam", not "is a scam".

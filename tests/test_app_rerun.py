@@ -51,6 +51,9 @@ def counts(monkeypatch, tmp_path):
         def __exit__(self, *_):
             pass
 
+        def layers(self):
+            return "33/33"
+
     class Check:
         def __init__(self, server):
             pass
@@ -68,6 +71,7 @@ def counts(monkeypatch, tmp_path):
     monkeypatch.setattr(utils.transcriber, "Transcriber", Transcriber)
     monkeypatch.setattr(utils.audio, "extract_audio", lambda path: counts["audio"])
     monkeypatch.setattr(section, "LocalServer", Server)
+    monkeypatch.setattr(section, "RUN_LOG", tmp_path / "log.csv")
     monkeypatch.setattr(section, "LLMCheck", Check)
     st.cache_resource.clear()
     yield counts

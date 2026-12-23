@@ -1,13 +1,17 @@
 """The "Scam signs" part of the dashboard, with fake results. No model is needed."""
 
+import csv
+
 import pytest
 
 import ui.content_section as section
 from checks.llm_check import ContentCheckError
+from checks.llm_server import NotEnoughGpuMemory
 
 SENTENCES = [{"start": 4.0, "end": 9.0, "text": "Send the money today."}]
 SIGN = {"category": "request for money", "quote": "Send the money today.", "start": 4.0, "end": 9.0}
-MESSAGES = [section.NOT_RUN, section.NO_SPEECH, section.NOT_ENGLISH, section.NOT_INSTALLED, section.FAILED]
+SECRET = {"category": "secrecy", "quote": "Tell nobody.", "start": 20.0, "end": 22.0}
+MESSAGES = [section.NOT_RUN, section.NO_SPEECH, section.NOT_ENGLISH, section.NOT_INSTALLED, section.FAILED, section.NO_MEMORY]
 
 
 def speech(language="en", sentences=SENTENCES):
@@ -31,6 +35,7 @@ def show(monkeypatch, tmp_path):
     (tmp_path / "file").write_text("x")
     monkeypatch.setenv("LLAMA_SERVER", str(tmp_path / "file"))
     monkeypatch.setenv("LLM_MODEL_FILE", str(tmp_path / "file"))
+    monkeypatch.setattr(section, "RUN_LOG", tmp_path / "results" / "log.csv")
     calls = {"server": 0, "stopped": 0, "loader": Loader(), "saved": {}}
 
     class Server:
@@ -45,6 +50,9 @@ def show(monkeypatch, tmp_path):
 
         def __exit__(self, *_):
             calls["stopped"] += 1
+
+        def layers(self):
+            return "33/33"
 
     def run(speech, result=None):
         class Check:
@@ -78,7 +86,8 @@ def test_levels(show, score, level):
 
 
 def test_high_shows_explanation_category_quote_and_time(show):
-    page = show(speech(), answer(0.95, [SIGN]))
+    page = show(speech(), answer(0.95, [SIGN, SECRET]))
+    assert "Possible" not in page and section.ONE_SIGN not in page
     for text in ["The speaker asks for money.", "Request for money", "Send the money today.", "0:04–0:09"]:
         assert text in page
 
@@ -89,6 +98,41 @@ def test_low_never_sounds_safe(show, signs):
     assert section.LOW in page
     assert "sounds honest" not in page and "safe" not in page.lower()
     assert (section.LOW_QUOTES in page) == bool(signs) == ("Send the money today." in page)
+
+
+@pytest.mark.parametrize("score", [0.65, 0.95])
+def test_one_sign_is_worded_softly(show, score):
+    page = show(speech(), answer(score, [SECRET], "The speaker asks you to keep it secret."))
+    assert section.ONE_SIGN in page and "<b>Possible secrecy</b>" in page and "Tell nobody." in page
+    assert "The speaker asks" not in page
+
+
+def test_one_quote_with_two_categories_is_two_signs(show):
+    page = show(speech(), answer(0.9, [SIGN, SIGN | {"category": "urgency"}]))
+    assert "The speaker asks for money." in page and "Possible" not in page
+
+
+def test_not_enough_gpu_memory_tells_what_to_do(show):
+    page = show(speech(), NotEnoughGpuMemory("details"))
+    assert "Close other programs and try again." in page and not has_level(page)
+
+
+def test_log_has_a_hash_and_no_text(show):
+    show(speech(), answer(0.65, [SIGN]))
+    text = section.RUN_LOG.read_text(encoding="utf-8")
+    row = list(csv.DictReader(text.splitlines()))[0]
+    assert (row["score"], row["level"], row["gpu_layers"].strip(), len(row["transcript_hash"])) == ("0.65", "Medium", "33/33", 12)
+    assert "money" not in text.lower()
+
+
+def test_log_that_cannot_be_written_does_not_stop_the_check(show, monkeypatch, tmp_path):
+    monkeypatch.setattr(section, "RUN_LOG", tmp_path)  # a folder, so opening it fails
+    assert "<b>High</b>" in show(speech(), answer(0.9, [SIGN]))
+
+
+def test_nothing_is_logged_without_a_score(show):
+    show(speech(), RuntimeError("failed"))
+    assert not section.RUN_LOG.exists()
 
 
 def test_high_without_a_sign_keeps_the_explanation(show):
@@ -144,8 +188,7 @@ def test_rerun_does_not_run_the_check_again(show, result):
 
 
 def test_signs_are_sorted_and_a_repeated_quote_is_shown_once():
-    late = {"category": "secrecy", "quote": "Tell nobody.", "start": 20.0, "end": 22.0}
-    signs = section.group_signs([late, SIGN, SIGN | {"category": "urgency"}, SIGN])
+    signs = section.group_signs([SECRET, SIGN, SIGN | {"category": "urgency"}, SIGN])
     assert [(s["quote"], s["categories"]) for s in signs] == [
         ("Send the money today.", ["request for money", "urgency"]), ("Tell nobody.", ["secrecy"])]
 
