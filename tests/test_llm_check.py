@@ -73,6 +73,19 @@ def test_an_unreliable_category_is_not_named(monkeypatch):
     assert "secret" not in result["explanation"]
 
 
+def test_the_prompt_cache_is_off(monkeypatch):
+    sent = []
+
+    def post(url, json, timeout):
+        sent.append(json)
+        raise llm_check.requests.ConnectionError("stop here")
+
+    monkeypatch.setattr(llm_check.requests, "post", post)
+    with pytest.raises(ContentCheckError):
+        LLMCheck(model="m", server="http://localhost/v1").check(SENTENCES)
+    assert sent[0]["cache_prompt"] is False and sent[0]["temperature"] == 0
+
+
 def test_no_server_raises(monkeypatch):
     def post(*_, **__):
         raise llm_check.requests.ConnectionError("refused")

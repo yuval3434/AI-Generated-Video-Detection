@@ -116,14 +116,16 @@ def find_quote(quote: str, sentences: list[dict]) -> dict | None:
 
 
 class LLMCheck:
-    def __init__(self, model: str | None = None, server: str | None = None, thinking: bool = False, timeout: float = 180):
+    def __init__(self, model: str | None = None, server: str | None = None, thinking: bool = False, timeout: float = 180,
+                 check_signs: bool = True):
         settings = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))["content_check"]
         self.model = model or settings["model"]
         self.server = (server or settings["server"]).rstrip("/")
-        self.thinking, self.timeout = thinking, timeout
+        self.thinking, self.timeout, self.check_signs = thinking, timeout, check_signs
 
     def ask(self, messages: list[dict], schema: dict = SCHEMA) -> str:
         body = {"model": self.model, "messages": messages, "temperature": 0, "seed": 0,
+                "cache_prompt": False,  # llama.cpp: with the cache, a score also depends on the texts checked before it
                 "max_tokens": 6000 if self.thinking else 1000,
                 "response_format": {"type": "json_schema", "json_schema": {"name": "content_check", "schema": schema, "strict": True}},
                 "chat_template_kwargs": {"enable_thinking": self.thinking, "thinking": self.thinking}}
@@ -169,7 +171,7 @@ class LLMCheck:
         score = answer["score"] / 100  # final: the check of the signs cannot change it
         checked = True
         try:
-            signs = [s for s in signs if self.supports(s["category"], s["quote"])]
+            signs = [s for s in signs if not self.check_signs or self.supports(s["category"], s["quote"])]
         except ContentCheckError:  # rather no sign than one that was not checked
             signs, checked = [], False
         explanation = explain([s["category"] for s in signs if s["category"] not in HIDDEN_CATEGORIES])

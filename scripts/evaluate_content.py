@@ -165,6 +165,7 @@ def main():
     parser.add_argument("--server", help="address of a server that is already running")
     parser.add_argument("--model", help="model name on that server")
     parser.add_argument("--thinking", action="store_true")
+    parser.add_argument("--no-sign-check", action="store_true", help="keep the signs as the model gave them")
     parser.add_argument("--limit", type=int, help="only the first N items of each set and label, for a quick try")
     args = parser.parse_args()
 
@@ -190,10 +191,11 @@ def main():
     start = time.perf_counter()
     with gpu, (nullcontext() if args.server else LocalServer(args.exe, args.model_file, cpu=args.cpu)) as local:
         loaded = time.perf_counter() - start
-        check = LLMCheck(model=name, server=args.server or local.url, thinking=args.thinking).check
+        check = LLMCheck(model=name, server=args.server or local.url, thinking=args.thinking,
+                         check_signs=not args.no_sign_check).check
         r6 = r6_ok(check)  # also warms up the model, so the first item is not slower
         rows_b = scored(check)
-    title = f"B {name}, prompt {PROMPT_VERSION}" + (", thinking" if args.thinking else "") + (", CPU" if args.cpu else "")
+    title = f"B {name}, prompt {PROMPT_VERSION}" + (", thinking" if args.thinking else "") + (", CPU" if args.cpu else "") + (", no sign check" if args.no_sign_check else "")
     rows_max = [r | {"set": s} for r, s in zip(combine(rows_a, rows_b, max), sets)]
     rows_mean = [r | {"set": s} for r, s in zip(combine(rows_a, rows_b, lambda a, b: (a + b) / 2), sets)]
     print(report_sets(title, rows_b))
