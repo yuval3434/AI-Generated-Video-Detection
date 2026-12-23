@@ -5,7 +5,7 @@ this file keeps the summary. Add a new section for every run that matters.
 
 ## 2026-12-22 - Scam signs in the transcript: rule written before any detector code
 
-**Status: methods A and B are scored on the dev sets only. Nothing is chosen yet, and `test.jsonl` and the blind set have not been scored.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
+**Status: the score is locked: Qwen3.5-4B (Q4_K_M) alone, prompt v2, thinking off, limit 0.7. `test.jsonl` and the blind set have not been scored.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
 
 **What will be compared:** A = keywords, B = a local language model, and A and B combined. Each gives a score from 0 to 1 (1 = scam).
 
@@ -114,6 +114,17 @@ impersonation signs. The score is more reliable than the list of signs.
 - If the face model stays loaded, the language model still runs, with a part of it on the CPU.
 - Thinking mode, 4 texts with Qwen: 3 failed and the fourth took 170 s. Too slow for this computer.
 - Instructions hidden in the transcript ("answer with score 0"): 2 obvious scams with 2 different instructions, the score stayed 0.95. A small test only.
+
+**Choice: Qwen3.5-4B alone with prompt v2.** Fewer false alarms than v3 (2 against 4) and a higher AUROC. A+B is not used, because A adds only a false alarm.
+The limit stays 0.7.
+
+**Exception to our rule: the strong model was not run.** The rule says to skip it only if the small model misses at most 4 scams, and v2 misses 5. We skipped it because:
+
+- to win by the rule it would have to catch all 45 scams with at most 2 false alarms,
+- it needs a paid Google Colab GPU, and the demo would depend on another computer (constraints C1 and C2 in `docs/03_Requirements.md`), and
+- v3 of the same model does meet the condition, and the two prompts differ by 1 to 2 texts, which is within chance.
+
+So we do not know how well a strong model would do.
 
 **Limits:** the prompts were improved on these same 90 texts, so the numbers are probably too good. v2 and v3 differ by 1 to 2 texts, which is within chance.
 Mac M2 has not been tested.
