@@ -6,7 +6,7 @@ this file keeps the summary. Add a new section for every run that matters.
 ## 2026-12-22 - Scam signs in the transcript: rule written before any detector code
 
 **Status: locked. Score: Qwen3.5-4B (Q4_K_M) alone, prompt v2, thinking off, prompt cache off, limit 0.7. Signs: check s1, all categories named.
-`test.jsonl` has not been scored yet.**
+`test.jsonl` was run once, on 2026-12-23: 49/50 scams caught, 1/50 false alarms, on texts that we wrote ourselves. The blind set has not been run.**
 
 **Change of plan (2026-12-23, before any test score):** `test.jsonl` is run now, once, without the blind set. The blind set is postponed, see "Still to test".
 Only the locked settings are run, with the keywords (A) as a baseline. Nothing is tuned after it. The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
@@ -51,6 +51,44 @@ AUROC, results for `clean` and `asr` and for `video` and `call` texts, signs fou
 
 **Known limits:** we wrote the test texts ourselves (with an AI assistant), so real scams may be harder. The same author writes the detector,
 so the test result may be too good, and the blind set is the check for that. With 50 texts per group, one text is 2 points.
+
+### Result on the test set (run once, 2026-12-23)
+
+**We wrote these 100 texts ourselves, with the same AI assistant that wrote the detector. So the result is probably too good,
+and it does not show how well the check works on real scam videos.** The blind set is the check for that, and it has not been run.
+
+Locked settings, on the GPU, 50 scam + 50 normal, no failed answers. Nothing was changed after the run.
+
+| | A: keywords (baseline) | **B: Qwen3.5-4B, prompt v2 (locked)** |
+| --- | --- | --- |
+| Scams caught at 0.7 | 9/50 | **49/50** |
+| False alarms at 0.7 | 2/50 | **1/50** |
+| Scams caught at 0.4 | 27/50 | 50/50 |
+| False alarms at 0.4 | 6/50 | 2/50 |
+| AUROC | 0.753 | 0.997 |
+| Core scams caught (a celebrity or expert recommends an investment) | 3/13 | 13/13 |
+| False alarms on the hard normal texts | 2/32 | 1/32 |
+| `video`: caught, false alarms | 5/38, 2/40 | 37/38, 1/40 |
+| `call`: caught, false alarms | 4/12, 0/10 | 12/12, 0/10 |
+| `clean`: caught, false alarms | 7/34, 1/32 | 33/34, 0/32 |
+| `asr`: caught, false alarms | 2/16, 1/18 | 16/16, 1/18 |
+
+**Targets:** B passes all three: a) 49 of 50 (at least 40), b) 1 of 50 (at most 10), c) the script about sending money urgently for an investment.
+A fails a). A+B was not run on test, because it was already dropped on the dev sets.
+
+**Mistakes of B**
+
+- Missed: `test-scam-36` (romance, 0.4). A very short text: a sick child and a request for 300 dollars. The request for money was found.
+- False alarm: `test-normal-24` (0.9). Collecting ten dollars each for a leaving present, "dont say anything to jenny". The same kind of text as the false alarm `dev_hard-normal-18`.
+
+**Signs in the 50 scams** (found / expected): request for money 19/30, urgency 19/21, secrecy 10/11, request for details 9/12, guaranteed profit 13/17,
+impersonation 20/30. Together 90/121 (74%), and 5 signs that we did not label. So the score is more complete than the list of signs.
+2 of the 50 texts with a score of 0.7 or higher have no sign (`test-scam-08`, `test-scam-12`).
+
+**Time and memory:** median 6.1 s per text, longest 12.0 s. At most 3.8 GB of GPU memory in total, 0.8 GB of it in use before.
+
+**Why it is better than on the dev sets (40/45):** all five missed dev texts are in `dev_hard`, which was written to be subtle. The test set has more typical scams.
+For subtle scams, the 20/25 on `dev_hard` is the more careful number, although the prompt was improved on those texts.
 
 ### Method A (keywords) on the dev sets
 
@@ -115,7 +153,7 @@ The numbers for v1, v3 and Granite were measured with the cache on and were not 
 The scams missed with the locked settings: `dev_hard-scam-06` (0.65), `-09` (0.45), `-10` (0.65), `-19` (0.1), `-20` (0.1).
 The false alarms: `dev_hard-normal-16` (0.95), `-18` (0.85).
 
-**GPU and CPU.** On the CPU the rounding is different, so scores can differ from the GPU. We compared 14 of the 15 texts that had moved most easily: 7 scores were different, and one crossed 0.7 (`dev_hard-scam-02`, 0.85 on the GPU and 0.45 on the CPU). Texts near the limit can therefore get another result on another computer. All reported numbers, and the final run on test and blind, are from the GPU. With the cache off, the CPU needs about 25 to 30 s per text before the check of the signs, not the 10 s measured earlier with the cache on.
+**GPU and CPU.** On the CPU the rounding is different, so scores can differ from the GPU. We compared 14 of the 15 texts that had moved most easily: 7 scores were different, and one crossed 0.7 (`dev_hard-scam-02`, 0.85 on the GPU and 0.45 on the CPU). Texts near the limit can therefore get another result on another computer. All reported numbers, and the run on test, are from the GPU. With the cache off, the CPU needs about 25 to 30 s per text before the check of the signs, not the 10 s measured earlier with the cache on.
 
 ### Method B (small local models) on dev + dev_hard
 
