@@ -12,6 +12,9 @@ Short texts, scam and normal, for testing the scam signs (R6 and Q4 in `docs/03_
 **All dev, dev_hard and test texts were written by an AI assistant (Claude), not taken from real videos.** People and brands in them are
 invented (any match with a real person is by chance), except for well-known organizations that scammers often pretend to be (for example Microsoft or Medicare).
 
+`sign_labels.jsonl` is not a test set. It lists the signs that the locked prompt gave on `dev` and `dev_hard`, and if each quote supports its
+category (judged by the AI assistant). It is used by `scripts/evaluate_signs.py`.
+
 Check the files: `python scripts/prepare_transcripts.py check`
 
 ## Format

@@ -2,7 +2,7 @@
 
 Input: the "sentences" list from utils/transcriber.py. Output of every method:
     {"score": 0-1 (1 = scam) or None if there is no speech,
-     "signs": [{"category", "quote", "start", "end"}],
+     "signs": [{"category", "quote", "start", "end"}],  # category is None if only the quote should be shown
      "explanation": one short sentence for the user,
      "time_sec": float}
 """

@@ -14,11 +14,16 @@ GOOD = {"goal": "A relative wants money.", "score": 90, "signs": [{"category": "
 class FakeLLM(LLMCheck):
     """Gives prepared answers instead of calling a server."""
 
-    def __init__(self, *answers):
+    def __init__(self, *answers, supported=True):
         super().__init__(model="fake", server="http://localhost/v1")
+        self.supported = supported
         self.answers, self.asked = list(answers), []
 
-    def ask(self, messages):
+    def ask(self, messages, schema=None):
+        if schema is llm_check.SIGN_SCHEMA:
+            if isinstance(self.supported, Exception):
+                raise self.supported
+            return json.dumps({"answer": "yes" if self.supported else "no"})
         self.asked.append([dict(m) for m in messages])
         answer = self.answers.pop(0)
         return answer if isinstance(answer, str) else json.dumps(answer)
@@ -36,7 +41,7 @@ def test_quote_can_cross_sentences_and_invented_quotes_are_dropped():
     assert find_quote("send me 2000", SENTENCES) is None and find_quote(" ... ", SENTENCES) is None
     invented = GOOD | {"signs": [{"category": "urgency", "quote": "before midnight"}]}
     result = FakeLLM(invented).check(SENTENCES)
-    assert result["signs"] == [] and "without one clear sign" in result["explanation"]
+    assert result["signs"] == [] and "no quote that clearly shows why" in result["explanation"]
 
 
 def test_one_retry_after_a_bad_answer():
@@ -52,6 +57,20 @@ def test_two_bad_answers_raise_and_never_give_a_score(bad):
         parse_answer(bad)
     with pytest.raises(ContentCheckError):
         FakeLLM(bad, bad).check(SENTENCES)
+
+
+@pytest.mark.parametrize("supported, signs, text", [
+    (True, 1, "keep it secret"), (False, 0, "no quote that clearly shows why"), (ContentCheckError("down"), 0, "could not be checked")])
+def test_checking_the_signs_never_changes_the_score(supported, signs, text):
+    result = FakeLLM(GOOD, supported=supported).check(SENTENCES)
+    assert result["score"] == 0.9 and len(result["signs"]) == signs and text in result["explanation"]
+
+
+def test_an_unreliable_category_is_not_named(monkeypatch):
+    monkeypatch.setattr(llm_check, "HIDDEN_CATEGORIES", {"secrecy"})
+    result = FakeLLM(GOOD).check(SENTENCES)
+    assert result["signs"][0]["category"] is None and result["signs"][0]["quote"] == "Don't tell Mom,"
+    assert "secret" not in result["explanation"]
 
 
 def test_no_server_raises(monkeypatch):

@@ -60,6 +60,19 @@ so the test result may be too good, and the blind set is the check for that. Wit
 - `dev_hard` was written after A, by the same author: scams without obvious phrases, and normal texts that contain them. So it is close to a worst case for keywords, not an estimate for real videos.
 - The three false alarms: a police officer quoting scam phrases, a news story about a cloned voice, and a family collecting money for a surprise present.
 
+### Checking the signs (rule written before running it)
+
+The score is locked, but many quotes do not show the category they were given. A second step asks the same model about each sign by itself:
+does this quote support this category? If not, the sign is dropped. This step cannot change the score.
+
+- Tuned on `dev` and `dev_hard` only, at most 2 versions.
+- Every sign that prompt v2 gave (135 in 90 texts) was judged by reading the quote alone, before the step was run: `data/transcripts/sign_labels.jsonl`.
+  The judge was the AI assistant that also wrote the texts, so a second person should look at a sample.
+- **By quote:** precision = signs shown that are supported; recall = supported signs that are kept.
+  **By text (scams only):** the same for the categories labelled in the data; optional ones are not mistakes.
+- The version with the highest precision over all quotes is chosen, if it keeps at least 70% of the supported signs. A missing sign is better than a wrong one.
+- A category with a precision by quote below 80% after this step is not named: only its quote is shown.
+
 ### Method B (small local models) on dev + dev_hard
 
 45 scam + 45 normal, limit 0.7, thinking off, temperature 0, 4-bit files (Q4_K_M), llama.cpp b13604, RTX 3050 Laptop 4 GB.
