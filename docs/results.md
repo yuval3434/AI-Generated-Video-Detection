@@ -6,7 +6,10 @@ this file keeps the summary. Add a new section for every run that matters.
 ## 2026-12-22 - Scam signs in the transcript: rule written before any detector code
 
 **Status: locked. Score: Qwen3.5-4B (Q4_K_M) alone, prompt v2, thinking off, prompt cache off, limit 0.7. Signs: check s1, all categories named.
-`test.jsonl` and the blind set have not been scored. They will be run together, once.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
+`test.jsonl` has not been scored yet.**
+
+**Change of plan (2026-12-23, before any test score):** `test.jsonl` is run now, once, without the blind set. The blind set is postponed, see "Still to test".
+Only the locked settings are run, with the keywords (A) as a baseline. Nothing is tuned after it. The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
 
 **What will be compared:** A = keywords, B = a local language model, and A and B combined. Each gives a score from 0 to 1 (1 = scam).
 
@@ -60,6 +63,15 @@ so the test result may be too good, and the blind set is the check for that. Wit
 - The keywords were written from `dev`, so the `dev` numbers say little. A was not changed after `dev_hard` was scored.
 - `dev_hard` was written after A, by the same author: scams without obvious phrases, and normal texts that contain them. So it is close to a worst case for keywords, not an estimate for real videos.
 - The three false alarms: a police officer quoting scam phrases, a news story about a cloned voice, and a family collecting money for a surprise present.
+
+### Still to test
+
+Postponed to a later stage:
+
+- **Blind set:** about 30 texts written by hand by the team. The most important one, because all other texts were written by the same author as the detector.
+- **Review of the sign labels** by a second person (20 random signs).
+- **Our own phone videos**, from the video to the result.
+- **WhatsApp test:** the effect of WhatsApp compression on real files.
 
 ### Checking the signs (rule written before running it)
 

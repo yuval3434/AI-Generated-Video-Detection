@@ -3,8 +3,9 @@
     python scripts/evaluate_content.py                                                       # A, keywords
     python scripts/evaluate_content.py --exe llama-server.exe --model-file MODEL.gguf        # A, B and A+B, local model
     python scripts/evaluate_content.py --server http://ADDRESS/v1 --model NAME               # the same, model on another computer
+    python scripts/evaluate_content.py --exe llama-server.exe --model-file MODEL.gguf --test   # the locked settings on test.jsonl, once
 
-Runs on dev.jsonl and dev_hard.jsonl. test.jsonl is run once, after the settings are locked (see docs/results.md).
+Runs on dev.jsonl and dev_hard.jsonl. With --test it runs on test.jsonl instead, and refuses to do it a second time (see docs/results.md).
 Every answer of the model is saved in results/content/ (not in git).
 """
 
@@ -29,6 +30,7 @@ from prepare_transcripts import DATA, load  # noqa: E402
 
 SETS = ["dev", "dev_hard"]
 OUTPUT = ROOT / "results" / "content"
+TEST_OUTPUT = OUTPUT / "TEST_locked.json"
 LIMIT = 0.7  # decides (High in R7)
 LOW_LIMIT = 0.4  # only reported (Medium in R7)
 # R6: must score LIMIT or higher, with both signs
@@ -151,10 +153,12 @@ def report(name: str, rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def report_sets(name: str, rows: list[dict]) -> str:
+def report_sets(name: str, rows: list[dict], names: list[str] = SETS) -> str:
     """One report per set, and a short one for the sets together (this one decides)."""
-    parts = [report(f"{name}, {set_name}", [r for r in rows if r["set"] == set_name]) for set_name in SETS]
-    return "\n".join([*parts, report(f"{name}, {' + '.join(SETS)}", rows).split("  mistakes")[0].rstrip()])
+    parts = [report(f"{name}, {set_name}", [r for r in rows if r["set"] == set_name]) for set_name in names]
+    if len(names) == 1:
+        return parts[0]
+    return "\n".join([*parts, report(f"{name}, {' + '.join(names)}", rows).split("  mistakes")[0].rstrip()])
 
 
 def main():
@@ -167,10 +171,17 @@ def main():
     parser.add_argument("--thinking", action="store_true")
     parser.add_argument("--no-sign-check", action="store_true", help="keep the signs as the model gave them")
     parser.add_argument("--limit", type=int, help="only the first N items of each set and label, for a quick try")
+    parser.add_argument("--test", action="store_true", help="run the locked settings on test.jsonl, once")
     args = parser.parse_args()
+    if args.test:
+        if not args.model_file or args.limit or args.cpu or args.thinking or args.no_sign_check:
+            parser.error("--test needs --exe and --model-file, and no other option")
+        if TEST_OUTPUT.exists():
+            parser.error(f"the test set was already run: {TEST_OUTPUT}")
+    names = ["test"] if args.test else SETS
 
     items, sets = [], []
-    for name in SETS:
+    for name in names:
         part = load(DATA / f"{name}.jsonl")
         if args.limit:
             part = [i for label in ("scam", "normal") for i in [x for x in part if x["label"] == label][:args.limit]]
@@ -181,7 +192,7 @@ def main():
         return [row | {"set": name} for row, name in zip(run(method, items), sets, strict=True)]
 
     rows_a = scored(keyword_check)
-    print(report_sets("A keywords", rows_a))
+    print(report_sets("A keywords", rows_a, names))
     print(f"  R6 script: {'ok' if r6_ok(keyword_check) else 'FAILED'}")
     if not args.model_file and not args.server:
         return
@@ -198,13 +209,15 @@ def main():
     title = f"B {name}, prompt {PROMPT_VERSION}" + (", thinking" if args.thinking else "") + (", CPU" if args.cpu else "") + (", no sign check" if args.no_sign_check else "")
     rows_max = [r | {"set": s} for r, s in zip(combine(rows_a, rows_b, max), sets)]
     rows_mean = [r | {"set": s} for r, s in zip(combine(rows_a, rows_b, lambda a, b: (a + b) / 2), sets)]
-    print(report_sets(title, rows_b))
+    print(report_sets(title, rows_b, names))
     print(f"  R6 script: {'ok' if r6 else 'FAILED'}")
     print(f"  start of the server: {loaded:.1f} s. GPU memory: {gpu.before} MiB before, {gpu.peak} MiB at most")
-    print(report_sets("A+B, higher score", rows_max))
-    print(report_sets("A+B, mean score", rows_mean))
+    if not args.test:  # A+B was not chosen
+        print(report_sets("A+B, higher score", rows_max))
+        print(report_sets("A+B, mean score", rows_mean))
     OUTPUT.mkdir(parents=True, exist_ok=True)
     target = OUTPUT / (title[2:].replace(", ", "_").replace(" ", "-") + ("_try" if args.limit else "") + ".json")
+    target = TEST_OUTPUT if args.test else target
     target.write_text(json.dumps([{"id": r["item"]["id"], "label": r["item"]["label"], "score_a": a["score"], "score_b": r["score"],
                                    "signs": r["signs"], "time_sec": r["time_sec"], "error": r["error"]}
                                   for a, r in zip(rows_a, rows_b)], indent=1, ensure_ascii=False), encoding="utf-8")
