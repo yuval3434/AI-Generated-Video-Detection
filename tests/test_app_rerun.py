@@ -142,6 +142,38 @@ def test_no_transcript_says_that_the_check_was_not_run(counts, video, case):
     assert counts["content"] == 0
 
 
+LABEL = "Scam score (model estimate, not a probability)"
+
+
+def scores(at: AppTest) -> list[str]:
+    """The scam score in the open or closed Technical details, and nowhere else."""
+    assert LABEL not in page(at)
+    return [m.value for m in at.expander[-1].metric if m.label == LABEL] if at.expander else []
+
+
+def test_scam_score_is_in_the_technical_details(counts, video):
+    at = start(video)
+    at.button(key="analyze").click().run()
+    assert at.expander[-1].label == "Technical details"
+    assert scores(at) == ["0.90"] and len(at.expander[-1].metric) == 4
+    assert scores(at.run()) == ["0.90"]
+
+
+def test_scam_score_is_shown_without_a_face(counts, video, monkeypatch):
+    monkeypatch.setitem(FACE, "prob", None)
+    monkeypatch.setitem(FACE, "faces", [])
+    at = start(video)
+    at.button(key="analyze").click().run()
+    assert scores(at) == ["0.90"] and len(at.expander[-1].metric) == 1
+
+
+def test_no_scam_score_after_a_failure(counts, video):
+    counts["result"] = RuntimeError("no model")
+    at = start(video)
+    at.button(key="analyze").click().run()
+    assert scores(at) == [] and len(at.expander[-1].metric) == 3
+
+
 def test_interrupted_report_is_not_continued_by_a_rerun(counts, video):
     at = start(video)
     at.button(key="analyze").click().run()

@@ -55,11 +55,22 @@ def run_check(speech: dict, loaders: tuple) -> dict:
     return {"message": NO_SPEECH} if result["score"] is None else {"result": result}
 
 
+def group_signs(signs: list[dict]) -> list[dict]:
+    """Sort the signs by time, and join the categories of the same quote: {"categories", "quote", "start", "end"}."""
+    groups = {}
+    for sign in sorted(signs, key=lambda s: (s["start"], s["end"])):
+        key = sign["start"], sign["end"], sign["quote"]
+        group = groups.setdefault(key, {"categories": [], "quote": sign["quote"], "start": sign["start"], "end": sign["end"]})
+        if sign["category"] and sign["category"] not in group["categories"]:
+            group["categories"].append(sign["category"])
+    return list(groups.values())
+
+
 def signs_html(signs: list[dict], title: str, time_label) -> str:
     """The quotes come from the video, so they are escaped."""
     rows = ""
-    for sign in signs:
-        name = f"<b>{html.escape(sign['category'].capitalize())}</b><br>" if sign["category"] else ""
+    for sign in group_signs(signs):
+        name = f"<b>{html.escape(', '.join(sign['categories']).capitalize())}</b><br>" if sign["categories"] else ""
         rows += (f"<div><time>{time_label(sign['start'])}–{time_label(sign['end'])}</time>"
                  f"<span>{name}“{html.escape(sign['quote'])}”</span></div>")
     return f"<div class='transcript'><h3>{title}</h3><div>{rows}</div></div>"
@@ -75,19 +86,22 @@ def show_result(result: dict, note, time_label) -> None:
         st.html(signs_html(result["signs"], "What was noticed" if level == "Low" else "Signs found", time_label))
 
 
-def content_section(speech: dict | None, saved: dict, loaders: tuple, part, note, time_label) -> None:
-    """Show the scam signs. speech is the result of Transcriber.transcribe(), or None if there is no transcript.
+def content_section(speech: dict | None, saved: dict, loaders: tuple, part, note, time_label) -> float | None:
+    """Show the scam signs. Return the score for the technical details, or None if there is no score.
+
+    speech is the result of Transcriber.transcribe(), or None if there is no transcript.
 
     saved: a dict of this video. The outcome is kept there, so a rerun does not run the check again.
     loaders: the cached model loaders to free first. part, note, time_label: the helpers of app.py."""
     if speech is None:
         note(NOT_RUN)
-        return
+        return None
     part("Scam signs", "Does it sound like a scam?")
     if "content" not in saved:
         saved["content"] = run_check(speech, loaders)
     outcome = saved["content"]
-    if "result" in outcome:
-        show_result(outcome["result"], note, time_label)
-    else:
+    if "result" not in outcome:
         note(outcome["message"])
+        return None
+    show_result(outcome["result"], note, time_label)
+    return outcome["result"]["score"]

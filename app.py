@@ -170,8 +170,15 @@ def score_chart(per_frame: list[float]) -> alt.Chart:
     )
 
 
-def show_details(result: dict) -> None:
+def show_details(result: dict | None, scam_score: float | None) -> None:
+    """result is None if no face was checked, scam_score is None if the content check gave no score."""
+    if result is None and scam_score is None:
+        return
     with st.container(key="details"), st.expander("Technical details"):
+        if scam_score is not None:
+            st.metric("Scam score (model estimate, not a probability)", f"{scam_score:.2f}")
+        if result is None:
+            return
         c1, c2, c3 = st.columns(3)
         c1.metric("Frames checked", result["frames_checked"])
         c2.metric("Frames with a face", result["frames_with_face"])
@@ -254,9 +261,8 @@ def analyze(path: str, score_area) -> None:
     if ok:
         show_faces(face)
     speech = analyze_audio(path)
-    content_section(speech, st.session_state["report"]["steps"], (load_detector,), part, note, time_label)
-    if ok and face["prob"] is not None:
-        show_details(face)
+    scam_score = content_section(speech, st.session_state["report"]["steps"], (load_detector,), part, note, time_label)
+    show_details(face if ok and face["prob"] is not None else None, scam_score)
 
 
 def main() -> None:

@@ -60,7 +60,7 @@ def show(monkeypatch, tmp_path):
         monkeypatch.setattr(section, "LocalServer", Server)
         monkeypatch.setattr(section, "LLMCheck", Check)
         monkeypatch.setattr(section.st, "html", page.append)
-        section.content_section(speech, calls["saved"], (calls["loader"],), lambda title, _: page.append(title), page.append,
+        calls["returned"] = section.content_section(speech, calls["saved"], (calls["loader"],), lambda title, _: page.append(title), page.append,
                                 lambda seconds: f"0:{int(seconds):02d}")
         return "\n".join(page)
 
@@ -141,6 +141,32 @@ def test_text_from_the_video_is_escaped(show):
 def test_rerun_does_not_run_the_check_again(show, result):
     assert show(speech(), result) == show(speech(), result)
     assert show.calls["server"] == 1 and show.calls["loader"].cleared == 1
+
+
+def test_signs_are_sorted_and_a_repeated_quote_is_shown_once():
+    late = {"category": "secrecy", "quote": "Tell nobody.", "start": 20.0, "end": 22.0}
+    signs = section.group_signs([late, SIGN, SIGN | {"category": "urgency"}, SIGN])
+    assert [(s["quote"], s["categories"]) for s in signs] == [
+        ("Send the money today.", ["request for money", "urgency"]), ("Tell nobody.", ["secrecy"])]
+
+
+def test_repeated_quote_on_the_page(show):
+    page = show(speech(), answer(0.9, [SIGN, SIGN | {"category": "urgency"}]))
+    assert page.count("Send the money today.") == 1 and "Request for money, urgency" in page
+
+
+def test_the_same_words_at_another_time_stay_separate():
+    assert len(section.group_signs([SIGN, SIGN | {"start": 30.0, "end": 35.0}])) == 2
+
+
+def test_score_is_returned_but_not_shown_in_the_section(show):
+    assert "0.95" not in show(speech(), answer(0.95, [SIGN])) and show.calls["returned"] == 0.95
+
+
+@pytest.mark.parametrize("text, result", [(None, None), (speech("he"), None), (speech(), RuntimeError("failed"))])
+def test_no_score_if_the_check_did_not_run(show, text, result):
+    show(text, result)
+    assert show.calls["returned"] is None
 
 
 def test_messages_are_different():
