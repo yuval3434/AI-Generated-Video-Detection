@@ -13,9 +13,11 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 import requests
 
+WATCHDOG = Path(__file__).with_name("llm_watchdog.py")
 CONTEXT = 4096  # tokens. A 60-second transcript, the prompt and the answer need less than 2500
 FREE_MARGIN = 200  # MiB of GPU memory to leave free
 
@@ -47,29 +49,39 @@ class LocalServer:
         else:
             raise RuntimeError(f"Another program already answers at {self.health}. Stop it or use another port.")
         self.log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
-        self.process = subprocess.Popen(self.command, stdout=self.log, stderr=subprocess.STDOUT)
+        # Through the watchdog, so llama-server also stops if this program is killed
+        self.process = subprocess.Popen([sys.executable, str(WATCHDOG), *self.command], stdin=subprocess.PIPE,
+                                        stdout=self.log, stderr=subprocess.STDOUT)
+        try:
+            if self.wait_until_ready():
+                return self
+            text = self.read_log()
+        except BaseException:
+            self.__exit__()
+            raise
+        self.__exit__()
+        raise RuntimeError("llama-server did not start:\n" + text[-1500:])
+
+    def wait_until_ready(self) -> bool:
         deadline = time.time() + 180
         while time.time() < deadline and self.process.poll() is None:
             try:
                 if requests.get(self.health, timeout=2).ok:
-                    return self
+                    return True
             except requests.RequestException:
                 pass
             time.sleep(0.3)
-        text = self.read_log()
-        self.__exit__()
-        raise RuntimeError("llama-server did not start:\n" + text[-1500:])
+        return False
 
     def read_log(self) -> str:
         self.log.seek(0)
         return self.log.read()
 
     def __exit__(self, *_):
-        if self.process.poll() is None:
-            self.process.terminate()
-            try:
-                self.process.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait()
+        self.process.stdin.close()  # tells the watchdog to stop llama-server
+        try:
+            self.process.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
         self.log.close()
