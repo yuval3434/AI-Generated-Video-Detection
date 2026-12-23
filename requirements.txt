@@ -21,6 +21,9 @@ timm  # only needed for the yermandy/GenD_PE_L alternative
 # Speech to text (utils/transcriber.py)
 faster-whisper
 
+# Content check (checks/llm_check.py)
+requests
+
 # Evaluation (scripts/evaluate.py)
 scikit-learn
 matplotlib

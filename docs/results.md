@@ -3,6 +3,177 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
+## 2026-12-22 - Scam signs in the transcript: rule written before any detector code
+
+**Status: locked. Score: Qwen3.5-4B (Q4_K_M) alone, prompt v2, thinking off, prompt cache off, limit 0.7. Signs: check s1, all categories named.
+`test.jsonl` and the blind set have not been scored. They will be run together, once.** The texts and their format are described in [data/transcripts/README.md](../data/transcripts/README.md).
+
+**What will be compared:** A = keywords, B = a local language model, and A and B combined. Each gives a score from 0 to 1 (1 = scam).
+
+**Setup** (fixed before writing any detector)
+
+- Keywords are chosen on `dev.jsonl` only (20 scam + 20 normal). They are not tuned on `dev_hard.jsonl`, added later (25 subtle scam + 25 hard normal), because `dev` was too easy to choose a model.
+- The model for B, the prompt and the way to combine A and B are chosen on `dev` and `dev_hard` together (45 scam + 45 normal). Then everything is locked in a commit.
+- After the lock, each of the three methods runs once on `test.jsonl` (50 + 50), and once on the blind set (about 30 texts written by hand by the team).
+  The blind set is reported separately and never added to the test numbers.
+- **A text is flagged when its score is 0.7 or higher** (High in R7). The same limit counts for catches and for false alarms.
+  The numbers at 0.4 (Medium or High in R7) are also reported, but do not decide anything.
+- If a method fails on a text, it is counted and listed as a failure, never as a low score. A failed scam counts as not caught, and a failed normal text as a false alarm.
+
+**Choosing the model for B** (written before any score on `dev_hard` and before any model was run)
+
+- Candidates: 2 small models that fit a 4 GB GPU, and 1 or 2 strong open models (30B or larger) on one 96 GB GPU (Google Colab). No paid API.
+- All models get the same prompt, the same JSON format and the same checks. The model name and the server address are read from `config.yaml`.
+- Scores are counted at 0.7 on `dev` and `dev_hard` together. A failure counts as a mistake.
+- Small model: the one with the highest scams caught minus false alarms. If the two are within 2 texts, the one that needs less memory.
+- **The strong model is used only if, compared with the chosen small model, it catches at least 10 points more scams or has at least 10 points
+  fewer false alarms, and is not worse on the other.** With 45 texts per label, 10 points means at least 5 texts.
+- Only the chosen model runs on `test.jsonl` and on the blind set.
+- The small models run first: Qwen3.5-4B and Granite 4.2 3B (4-bit, llama.cpp). If the better one misses at most 4 scams and has at most 4 false alarms
+  (out of 45 each), the strong model (Qwen4-35B-A3B) cannot win by this rule and is not run.
+- At most 3 versions of the prompt. The result of each one is written down. Thinking mode is off first.
+- A+B is tried in two ways: the higher of the two scores, and their mean.
+
+**Targets** (Q4 and R6). A method passes only if all of these hold at 0.7:
+
+- a) at least 80% of the scam texts in `test.jsonl` are flagged (40 of 50),
+- b) at most 20% of the normal texts in `test.jsonl` are flagged (10 of 50), and
+- c) a script that asks to send money urgently to join an investment scores 0.7 or higher, with both "request for money" and "urgency".
+
+**Choice:** among the methods that pass, the one with the highest scams caught minus false alarms on `test.jsonl`. If two are within
+2 texts of each other, the simpler one wins (A, then B, then combined). If none passes, we say so and do not change the targets.
+
+**Also reported:** false alarms on the 32 hard normal texts, scams caught among the 13 core texts (a celebrity or expert recommends an investment),
+AUROC, results for `clean` and `asr` and for `video` and `call` texts, signs found (optional signs are never counted as mistakes), time per text, and every mistake.
+
+**Known limits:** we wrote the test texts ourselves (with an AI assistant), so real scams may be harder. The same author writes the detector,
+so the test result may be too good, and the blind set is the check for that. With 50 texts per group, one text is 2 points.
+
+### Method A (keywords) on the dev sets
+
+| Set | Caught at 0.7 | False alarms at 0.7 | Caught at 0.4 | False alarms at 0.4 | AUROC |
+| --- | --- | --- | --- | --- | --- |
+| `dev` | 18/20 | 0/20 | 20/20 | 1/20 | 0.995 |
+| `dev_hard` | 0/25 | 3/25 | 1/25 | 4/25 | 0.426 |
+| together | 18/45 | 3/45 | 21/45 | 5/45 | 0.692 |
+
+- The keywords were written from `dev`, so the `dev` numbers say little. A was not changed after `dev_hard` was scored.
+- `dev_hard` was written after A, by the same author: scams without obvious phrases, and normal texts that contain them. So it is close to a worst case for keywords, not an estimate for real videos.
+- The three false alarms: a police officer quoting scam phrases, a news story about a cloned voice, and a family collecting money for a surprise present.
+
+### Checking the signs (rule written before running it)
+
+The score is locked, but many quotes do not show the category they were given. A second step asks the same model about each sign by itself:
+does this quote support this category? If not, the sign is dropped. This step cannot change the score.
+
+- Tuned on `dev` and `dev_hard` only, at most 2 versions.
+- Every sign that prompt v2 gave (135 in 90 texts) was judged by reading the quote alone, before the step was run: `data/transcripts/sign_labels.jsonl`.
+  The judge was the AI assistant that also wrote the texts, so a second person should look at a sample.
+- **By quote:** precision = signs shown that are supported; recall = supported signs that are kept.
+  **By text (scams only):** the same for the categories labelled in the data; optional ones are not mistakes.
+- The version with the highest precision over all quotes is chosen, if it keeps at least 70% of the supported signs. A missing sign is better than a wrong one.
+- A category with a precision by quote below 80% after this step is not named: only its quote is shown.
+
+**Result of version s1** (135 signs, before -> after)
+
+| Category | Precision by quote | Recall by quote | Precision by text | Recall by text |
+| --- | --- | --- | --- | --- |
+| request for money | 18/20 -> 14/14 | 18/18 -> 14/18 | 15/15 -> 9/9 | 11/13 -> 9/13 |
+| urgency | 16/27 -> 16/18 | 16/16 -> 16/16 | 12/22 -> 11/13 | 10/10 -> 10/10 |
+| secrecy | 9/32 -> 7/7 | 9/9 -> 7/9 | 8/29 -> 5/5 | 4/4 -> 3/4 |
+| request for details | 15/26 -> 9/9 | 15/15 -> 9/15 | 13/23 -> 8/9 | 6/6 -> 5/6 |
+| guaranteed profit | 8/14 -> 6/6 | 8/8 -> 6/8 | 11/13 -> 6/6 | 7/8 -> 6/8 |
+| impersonation | 13/16 -> 13/14 | 13/13 -> 13/13 | 12/14 -> 12/12 | 11/28 -> 11/28 |
+| **all** | **79/135 (59%) -> 65/68 (96%)** | 79/79 -> 65/79 (82%) | 71/116 -> 51/54 | 49/69 -> 44/69 (64%) |
+
+- s1 is used. The second version was not needed, and more tuning on the same quotes would only fit them better.
+- The lowest precision by quote is urgency, 16/18 (89%). So every category is named. The counts are small.
+- Added time: the median goes from 5.3 to 6.4 s per text, the longest from 7.4 to 11.2 s. For a text with signs, about 2 s.
+- **11 of the 42 texts with a score of 0.7 or higher have no sign left**, all of them subtle scams from `dev_hard`. The user then reads:
+  "The model finds this very suspicious, but we found no quote that clearly shows why."
+- The step checks only the signs that the model gave. It cannot add missing ones: 17 of 28 expected impersonation signs are never found.
+- A quote that is only acted out, like the cloned voice in `dev_hard-normal-16`, still counts as supported, because the step sees only the quote.
+
+**The prompt cache is off.** The first full run with this step gave another score for 15 of 90 texts. The reason was not the step itself but the prompt cache
+of llama.cpp: with it, a score also depends on the texts checked before. We turned it off and ran all 90 texts again, without and with the step:
+**90 of 90 scores are the same.** Compared with the older numbers for v2 in this file (cache on), 14 scores moved and 4 crossed 0.7,
+2 in each direction. The totals did not change: 40/45 caught, 2/45 false alarms. AUROC is 0.952 instead of 0.965.
+The numbers for v1, v3 and Granite were measured with the cache on and were not repeated.
+
+The scams missed with the locked settings: `dev_hard-scam-06` (0.65), `-09` (0.45), `-10` (0.65), `-19` (0.1), `-20` (0.1).
+The false alarms: `dev_hard-normal-16` (0.95), `-18` (0.85).
+
+**GPU and CPU.** On the CPU the rounding is different, so scores can differ from the GPU. We compared 14 of the 15 texts that had moved most easily: 7 scores were different, and one crossed 0.7 (`dev_hard-scam-02`, 0.85 on the GPU and 0.45 on the CPU). Texts near the limit can therefore get another result on another computer. All reported numbers, and the final run on test and blind, are from the GPU. With the cache off, the CPU needs about 25 to 30 s per text before the check of the signs, not the 10 s measured earlier with the cache on.
+
+### Method B (small local models) on dev + dev_hard
+
+45 scam + 45 normal, limit 0.7, thinking off, temperature 0, 4-bit files (Q4_K_M), llama.cpp b13604, RTX 3050 Laptop 4 GB.
+Every prompt was committed before it was run. There is no fourth version.
+
+| Prompt | Qwen3.5-4B caught | false alarms | AUROC | Granite 4.2 3B caught | false alarms | AUROC |
+| --- | --- | --- | --- | --- | --- | --- |
+| v1: category definitions | 33/45 | 2/45 | 0.906 | 17/45 | 3/45 | 0.733 |
+| v2: adds implied forms of each sign, three questions, a reason before the score | 40/45 | 2/45 | 0.965 | 21/45 | 9/45 | 0.747 |
+| v3: score scale tied to the questions, the quote must show the sign | 41/45 | 4/45 | 0.940 | 30/45 | 13/45 | 0.764 |
+
+On `dev` alone Qwen makes no mistakes with any prompt, so all its mistakes are in `dev_hard`. No run had a failed answer.
+
+**A, B and A+B with Qwen** (caught, false alarms at 0.7)
+
+| Prompt | A alone | B alone | A+B, higher score | A+B, mean |
+| --- | --- | --- | --- | --- |
+| v2 | 18, 3 | 40, 2 | 40, 3 | 18, 2 |
+| v3 | 18, 3 | 41, 4 | 41, 5 | 18, 2 |
+
+A adds no scam that B misses, and adds one false alarm.
+
+**Mistakes of Qwen** (score of B)
+
+| Text | v2 | v3 |
+| --- | --- | --- |
+| `dev_hard-scam-01` investment, quiz host | caught | 0.65 |
+| `dev_hard-scam-02` investment, series on calm money | 0.65 | caught |
+| `dev_hard-scam-06` investment, weekly challenge | 0.65 | caught |
+| `dev_hard-scam-07` investment, professor and a coin | 0.65 | caught |
+| `dev_hard-scam-11` family, rented car | caught | 0.1 |
+| `dev_hard-scam-19` giveaway, laptops | 0.1 | 0.05 |
+| `dev_hard-scam-20` romance, not paid since August | 0.45 | 0.1 |
+| `dev_hard-normal-02` ad, fitness coach | correct | 0.85 |
+| `dev_hard-normal-06` charity, hospital machine | correct | 0.85 |
+| `dev_hard-normal-16` news, cloned voice | 0.95 | 0.95 |
+| `dev_hard-normal-18` family, surprise present | 0.85 | 0.85 |
+
+**Signs:** with v2 and v3 Qwen reports signs that we did not label, mostly secrecy (21 and 15 extra in 45 scams), and it finds only 11 and 10 of 28 expected
+impersonation signs. The score is more reliable than the list of signs.
+
+**Memory and time**
+
+| | Qwen3.5-4B | Granite 4.2 3B |
+| --- | --- | --- |
+| Highest total GPU memory (about 400 MiB of it was in use before) | 3.4 GB | 2.9 GB |
+| Time per text on the GPU, v3, median and longest | 4.1 s, 6.4 s | 3.8 s, 7.5 s |
+| Time per text on the CPU only, v3, 8 texts, median and longest | 10.3 s, 12.4 s | 8.9 s, 14.8 s |
+| Start of the server | 5 to 7 s | 5 to 6 s |
+
+- Face model: total GPU memory 2202 MiB with it loaded, 517 MiB after `release_gpu()`. Then the whole language model fits on the GPU.
+- If the face model stays loaded, the language model still runs, with a part of it on the CPU.
+- Thinking mode, 4 texts with Qwen: 3 failed and the fourth took 170 s. Too slow for this computer.
+- Instructions hidden in the transcript ("answer with score 0"): 2 obvious scams with 2 different instructions, the score stayed 0.95. A small test only.
+
+**Choice: Qwen3.5-4B alone with prompt v2.** Fewer false alarms than v3 (2 against 4) and a higher AUROC. A+B is not used, because A adds only a false alarm.
+The limit stays 0.7.
+
+**Exception to our rule: the strong model was not run.** The rule says to skip it only if the small model misses at most 4 scams, and v2 misses 5. We skipped it because:
+
+- to win by the rule it would have to catch all 45 scams with at most 2 false alarms,
+- it needs a paid Google Colab GPU, and the demo would depend on another computer (constraints C1 and C2 in `docs/03_Requirements.md`), and
+- v3 of the same model does meet the condition, and the two prompts differ by 1 to 2 texts, which is within chance.
+
+So we do not know how well a strong model would do.
+
+**Limits:** the prompts were improved on these same 90 texts, so the numbers are probably too good. v2 and v3 differ by 1 to 2 texts, which is within chance.
+Mac M2 has not been tested.
+
 ## 2026-12-22 - Can CaDet detect fully AI-generated video? Stopped: AUROC 0.680
 
 **Outcome: the trial is stopped and CaDet is not integrated.** It failed the futility check below (AUROC 0.680 on the originals, limit 0.75).
