@@ -224,6 +224,11 @@ So we do not know how well a strong model would do.
 **Limits:** the prompts were improved on these same 90 texts, so the numbers are probably too good. v2 and v3 differ by 1 to 2 texts, which is within chance.
 Mac M2 has not been tested.
 
+**Scores close to a limit are not stable.** A score close to 0.4 or 0.7 can change its level after a small change in the transcript.
+In a technical clip with a score of 0.65, 5 of 7 small changes of the text (for example "don't" for "do not") gave 0.75, so High instead of Medium.
+7 of the 190 texts in `dev`, `dev_hard` and `test` scored between 0.6 and 0.8.
+A split of the model between GPU and CPU can do the same (1 of 9 splits did), so with an NVIDIA GPU all layers are now always on the GPU.
+
 ## 2026-12-22 - Can CaDet detect fully AI-generated video? Stopped: AUROC 0.680
 
 **Outcome: the trial is stopped and CaDet is not integrated.** It failed the futility check below (AUROC 0.680 on the originals, limit 0.75).

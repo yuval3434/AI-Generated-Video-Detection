@@ -16,6 +16,7 @@ import streamlit as st
 import yaml
 from PIL import Image
 
+from ui.content_section import content_section
 from utils.audio import SAMPLE_RATE, extract_audio
 from utils.faces import split_suspicious
 from utils.transcriber import LANGUAGES, Transcriber
@@ -169,8 +170,15 @@ def score_chart(per_frame: list[float]) -> alt.Chart:
     )
 
 
-def show_details(result: dict) -> None:
+def show_details(result: dict | None, scam_score: float | None) -> None:
+    """result is None if no face was checked, scam_score is None if the content check gave no score."""
+    if result is None and scam_score is None:
+        return
     with st.container(key="details"), st.expander("Technical details"):
+        if scam_score is not None:
+            st.metric("Scam score (model estimate, not a probability)", f"{scam_score:.2f}")
+        if result is None:
+            return
         c1, c2, c3 = st.columns(3)
         c1.metric("Frames checked", result["frames_checked"])
         c2.metric("Frames with a face", result["frames_with_face"])
@@ -204,28 +212,44 @@ def show_transcript(result: dict) -> None:
 
 
 def attempt(spinner: str, run) -> tuple[bool, object]:
-    """Run one step and return (True, result). If it fails, show a short error and return (False, None)."""
-    try:
-        with st.spinner(spinner):
-            return True, run()
-    except Exception as e:
-        note(f"Sorry, this check failed: {e}")
+    """Run one step and return (True, result). If it fails, show a short error and return (False, None).
+
+    The outcome is kept in the report of this video, so a rerun shows it again without running the step."""
+    steps = st.session_state["report"]["steps"]
+    if spinner not in steps:
+        try:
+            with st.spinner(spinner):
+                steps[spinner] = True, run()
+        except Exception as e:
+            steps[spinner] = False, str(e)
+    ok, result = steps[spinner]
+    if not ok:
+        note(f"Sorry, this check failed: {result}")
         return False, None
+    return True, result
 
 
-def analyze_audio(path: str) -> None:
+def is_finished(upload) -> bool:
+    """True if this video has a complete report. An interrupted one does not count."""
+    report = st.session_state.get("report")
+    return upload is not None and report is not None and report["done"] and report["file"] == upload.file_id
+
+
+def analyze_audio(path: str) -> dict | None:
+    """Show the sound and the transcript. Return the transcript, or None if there is none."""
     part("Audio analysis", "What is said in the video")
     ok, audio = attempt("Reading the sound...", lambda: extract_audio(path))
     if not ok:
-        return
+        return None
     if audio is None or len(audio) == 0:
         note("No speech found.")
-        return
+        return None
     show_waveform(audio)
     ok, speech = attempt("Transcribing speech...", lambda: load_transcriber().transcribe(audio))
     if ok:
         show_transcript(speech)
     # More audio results can be added here
+    return speech
 
 
 def analyze(path: str, score_area) -> None:
@@ -236,9 +260,9 @@ def analyze(path: str, score_area) -> None:
             show_score(face)
     if ok:
         show_faces(face)
-    analyze_audio(path)
-    if ok and face["prob"] is not None:
-        show_details(face)
+    speech = analyze_audio(path)
+    scam_score = content_section(speech, st.session_state["report"]["steps"], (load_detector,), part, note, time_label)
+    show_details(face if ok and face["prob"] is not None else None, scam_score)
 
 
 def main() -> None:
@@ -251,9 +275,10 @@ def main() -> None:
 def show_page() -> None:
     with st.container(key="upload"):
         st.html(f"<p>Upload a short video (up to {MAX_SECONDS} seconds) to check whether it may be AI-generated.</p>")
-        with st.spinner("Loading model..."):
-            load_detector()
-        upload = st.file_uploader("Video file", type=FILE_TYPES, label_visibility="collapsed")
+        if not is_finished(st.session_state.get("video_file")):  # a finished report does not need the model
+            with st.spinner("Loading model..."):
+                load_detector()
+        upload = st.file_uploader("Video file", type=FILE_TYPES, label_visibility="collapsed", key="video_file")
         button = st.empty()
     if upload is None:
         return
@@ -280,9 +305,13 @@ def show_page() -> None:
             score_area = st.container()
             again = st.empty()
         # "Analyze again" is only drawn after a run, so its click is read from the session state
-        if button.button("Analyze", type="primary", key="analyze") or st.session_state.get("again"):
+        clicked = button.button("Analyze", type="primary", key="analyze") or st.session_state.get("again")
+        if clicked:
+            st.session_state["report"] = {"file": upload.file_id, "steps": {}, "done": False}
+        if clicked or is_finished(upload):
             button.empty()
             analyze(path, score_area)
+            st.session_state["report"]["done"] = True
             again.button("Analyze again", key="again")
     finally:
         os.remove(path)
