@@ -178,6 +178,8 @@ Mac M2 has not been tested.
 In a technical clip with a score of 0.65, 5 of 7 small changes of the text (for example "don't" for "do not") gave 0.75, so High instead of Medium.
 7 of the 190 texts in `dev`, `dev_hard` and `test` scored between 0.6 and 0.8.
 A split of the model between GPU and CPU can do the same (1 of 9 splits did), so with an NVIDIA GPU all layers are now always on the GPU.
+The same video can also get a different level in another run of the app. In the clip above, the transcript changed by one word: "the old town and the harbor" gave 0.65 (Medium),
+and "the old town in the harbor" gave 0.75 (High). All layers were on the GPU in both cases. We don't know why that run of the app heard a different word.
 
 ## 2026-12-22 - Can CaDet detect fully AI-generated video? Stopped: AUROC 0.680
 
