@@ -3,6 +3,9 @@
 The content check reads the transcript and returns a scam score, the signs it found, and one sentence for the user.
 It runs Qwen3.5-4B on your own computer with llama.cpp. English only. Results and limits: [results.md](results.md).
 
+**It is already connected:** `ui/content_section.py` runs it after the transcript and shows the "Scam signs" part.
+To use it, do step 1. Without step 1 the dashboard works as before and says that the content check is not installed.
+
 ## 1. Install (once)
 
 Run `pip install -r requirements.txt` (with an NVIDIA GPU, also the two `onnxruntime` commands in the README).
@@ -26,23 +29,24 @@ export LLAMA_SERVER=~/llm/llama-b13604/llama-server LLM_MODEL_FILE=~/llm/Qwen3.5
 
 **The Mac has not been tested yet.** Please try it and tell us. If macOS blocks the program: `xattr -dr com.apple.quarantine ~/llm`.
 
-## 2. Call it
+## 2. How it is called
 
 **Unload the face model first.** A 4 GB GPU has no room for both. The face result stays usable, because it holds only numbers and images.
 
 ```python
 import os
 from checks.llm_check import LLMCheck
-from checks.llm_server import LocalServer, release_gpu
+from checks.llm_server import LocalServer
+from utils.gpu import free_models
 
-load_detector.clear()  # after the face check: Streamlit forgets the face model
-release_gpu()          # and its GPU memory is given back
+free_models(load_detector)  # after the face check. More models: free_models(load_detector, load_voice_detector)
 with LocalServer(os.environ["LLAMA_SERVER"], os.environ["LLM_MODEL_FILE"]) as server:  # starts in 5-10 s, stops by itself
     content = LLMCheck(server=server.url).check(speech["sentences"])
 ```
 
 `speech` is the result of `Transcriber.transcribe()`. Call the check only if `speech["language"] == "en"`.
 On our GPU it takes about 6 s per video, at most 11 s, plus the start. On the CPU only, 25 to 30 s or more.
+The server also stops if the page is closed (after the current answer) or if Streamlit is killed (`checks/llm_watchdog.py`).
 
 ## 3. What you get
 
@@ -55,19 +59,21 @@ On our GPU it takes about 6 s per video, at most 11 s, plus the start. On the CP
  "time_sec": 9.46}
 ```
 
-Levels (R7): **0.7 or higher = High**, 0.4 to 0.7 = Medium, below 0.4 = Low. Do not change these limits.
+Levels (R7): **0.7 or higher = High**, 0.4 to 0.7 = Medium, below 0.4 = Low. Do not change these limits. For the dashboard they are in `config.yaml`.
 
-## 4. Cases you must show
+## 4. Cases the dashboard shows
 
 | Case | How you see it | Show |
 | --- | --- | --- |
+| No sound, or the transcription failed | there is no transcript | "The scam check was not run." |
+| Not installed | a variable from step 1 is not set, or its file does not exist | "The content check is not installed on this computer." |
 | No speech | `score` is `None` (also with an empty list) | "No speech was found." No level. |
 | Not English | `speech["language"]` is not `"en"` | "The content check works only in English." Do not call the check. |
-| **The check failed**: no answer from the model, server did not start, file not found | an exception: `RuntimeError` (includes `ContentCheckError`) or `OSError`; `KeyError` if a variable from step 1 is not set | "The content check could not run." **No level, and never "Low".** Write the exception to the log, it is too long for the user. |
+| **The check failed**: no answer from the model, server did not start | an exception | "The content check could not run." **No level, and never "Low".** The exception is in the log. |
 | High score, no sign | `score >= 0.7` and `signs` is empty | High, and the `explanation` as it is: it says that no quote clearly shows why. Do not add a reason. This happened in 11 of 42 high scores. |
 | Signs could not be checked | `explanation` says so, `signs` is empty | The level and the `explanation`. |
-| Low score with signs | `score < 0.4` and `signs` is not empty | Low, the `explanation` and the quotes. An honest charity also asks for money. |
+| Low score with signs | `score < 0.4` and `signs` is not empty | Low, "No clear scam signs found." and the quotes, with "These phrases can also appear in honest messages." Never "safe". |
 | Sign without a name | `category` is `None` | Only the quote. Not used today, but the code allows it. |
 
-Always show the `explanation` text, and each quote with its time. Use `html.escape()` on quotes, like in `show_transcript`: they come from the video.
+Medium and High show the `explanation`, and each quote with its time. Use `html.escape()` on quotes, like in `show_transcript`: they come from the video.
 The score is an estimate, so write "may be a scam", not "is a scam".
