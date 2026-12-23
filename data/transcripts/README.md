@@ -6,7 +6,7 @@ Short texts, scam and normal, for testing the scam signs (R6 and Q4 in `docs/03_
 | --- | --- | --- | --- |
 | `dev.jsonl` | 20 (5 core) | 20 (12 hard) | Writing keywords and prompts, choosing settings |
 | `dev_hard.jsonl` | 25 (8 core) | 25 (25 hard) | Choosing the model. Subtle scams (no obvious phrases, slow trust building, implied requests) and hard normal texts. Keywords are not tuned on it |
-| `test.jsonl` | 50 (13 core) | 50 (32 hard) | Run once, after the settings are locked |
+| `test.jsonl` | 50 (13 core) | 50 (32 hard) | Run once on 2026-12-23, after the settings were locked. Do not tune on it |
 | `blind.jsonl` | about 15 | about 15 | Written by hand by the team. Added only after the settings are locked, reported separately |
 
 **All dev, dev_hard and test texts were written by an AI assistant (Claude), not taken from real videos.** People and brands in them are
