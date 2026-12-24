@@ -1,7 +1,7 @@
 # Adding the voice check to the combined risk level
 
 For Doran. The rule in `checks/risk.py` already accepts a voice result, so only the lines below are missing.
-Until they are added, the voice check is simply not in the list, and that is not counted as a failure.
+Until they are added, the voice check is simply not in the list. The page shows "Voice: – · Not available yet", and that is not counted as a failure.
 
 ## 1. `ui/risk_section.py`: turn the result into an item
 
@@ -55,13 +55,16 @@ In `analyze`, replace the lines from `content = ...` to the end with:
 
 - `load_voice_detector` must be in the tuple given to `content_section`. It frees the voice model before the language model starts.
 - `attempt` keeps the result, so a rerun of the page does not run the check again.
-- The voice score is not shown anywhere else yet. Where to show it is up to you and Liam.
+- The "Voice" row at the top is filled in by itself, so nothing else is needed for the score and its status.
+- If you also show the voice score in a part of its own, use `points(prob)` from `checks/risk.py`, so it is the same 0 to 100 number as at the top.
 
 ## 3. What changes on the page
 
-- **Level:** the same limits as the other checks: Medium from 0.4, High from 0.7. The highest check decides.
-- **"Is it fake?"** comes from the face and the voice together, and the higher score decides: signs from 0.6, not conclusive from 0.4.
-- If one of the two failed and the other is low, the answer is "Not conclusive", because only half of it was checked.
+- **Risk score and level:** the highest check decides. Medium from 0.4, High from 0.7, the same as for the other checks. The page shows 0 to 100, rounded down.
+- **The "Voice" row:** its score, and "Signs found" from 0.6, "Not conclusive" from 0.4 or "No clear signs found". If it failed or there is no voice,
+  it shows "–" and the `reason` of the item, never 0.
+- **The headline** about the person comes from the face and the voice together, and the higher score decides.
+  If one of the two failed and the other is low, it says "It's not clear if the person is fake.", because only half of it was checked.
 - Never write that a voice is real. A low score only means that no clear signs were found.
 
 ## 4. Before you open a PR

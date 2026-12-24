@@ -13,9 +13,15 @@ this file keeps the summary. Add a new section for every run that matters.
 
 **Why there is no average.** A real person can record a scam. A low face score must not lower a high content score.
 
-**High does not mean that the video is AI-generated.** So the page always answers two separate questions: "Is it fake?" (face, and later voice)
-and "Is it a scam?" (content). Each answer is one of: signs found, not conclusive, no clear signs found, not checked.
-Fake: signs from 0.6, not conclusive from 0.4. Scam: signs from 0.7, not conclusive from 0.4. The page never says that a person is real.
+**Risk score, 0 to 100.** The page shows the highest score of the checks that ran, times 100, together with the level. If there is no level, there is no score.
+The level is calculated from the exact score, and the number is rounded down, so 0.696 is shown as 69 with Medium and never as 70.
+**It is not a probability**, and the page says so: 90 does not mean that 90 of 100 such videos are scams. The scores of the checks were never calibrated,
+and 90 from the face check and 90 from the content check do not mean the same thing.
+
+**High does not mean that the video is AI-generated.** So a headline separates the two questions: is the person fake (face, and later voice),
+and is the speech a scam (content). Below it there is one row per check with its own score and status: signs found, not conclusive or no clear signs found.
+Face and voice: signs from 60, not conclusive from 40. Content: signs from 70, not conclusive from 40. A check without a score shows "–" and the reason,
+never 0. The page never says that a person is real.
 
 **Different from the requirements on purpose.** [03_Requirements.md](03_Requirements.md) says to show no level when a service fails, so that no false Low is shown.
 We keep a High or Medium that another check already gave, because a failure cannot make it wrong. Only Low needs all the checks.

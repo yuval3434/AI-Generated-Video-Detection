@@ -82,5 +82,5 @@ This is only the scam risk. The combined level at the top of the page also uses 
 `content_section()` returns the outcome for the combined level. No speech is `not_applicable`, every other case without a score is `failed`.
 
 Medium and High show the `explanation`, and each quote with its time. With exactly one sign they show "This part sounds suspicious:"
-and "Possible secrecy" instead, because one quote is weak evidence. The score is only in "Technical details". Use `html.escape()` on quotes, like in `show_transcript`: they come from the video.
+and "Possible secrecy" instead, because one quote is weak evidence. The score is shown from 0 to 100, rounded down, the same number as in the "Content" row at the top. Use `html.escape()` on quotes, like in `show_transcript`: they come from the video.
 The score is an estimate, so write "may be a scam", not "is a scam".

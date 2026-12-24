@@ -1,5 +1,5 @@
-"""The top of the report: one combined risk level, two separate answers (fake? scam?), the reasons, and what was not checked.
-The rule and the answers are in checks/risk.py."""
+"""The top of the report: one combined risk score and level, a headline that separates fake from scam, one row per check,
+and the reasons. Everything is calculated in checks/risk.py."""
 
 import html
 from pathlib import Path
@@ -16,6 +16,7 @@ LIMITS = _CONFIG["risk"] | {"fake_from": FAKE_FROM}
 
 CHECKING = "Checking..."
 LOW = "No clear warning signs found. This doesn't prove that the video is real or safe."  # half of the compressed fakes get Low
+NOT_PROBABILITY = "Risk score, not a probability."
 NO_LEVEL = "Not enough information"
 NO_LEVEL_NOTE = "We can't give a risk level. This doesn't mean that the video is safe."
 
@@ -48,14 +49,13 @@ def show_risk(checks: list[dict], note) -> None:
     if level is None:
         st.html(f"<div class='score'><span>{NO_LEVEL}</span></div>")
     else:
-        st.html(f"<div class='score' style='color:{COLORS[level]}'><b>{level}</b><span>Overall risk</span></div>")
+        st.html(f"<div class='score' style='color:{COLORS[level]}'><b>{risk['score']}</b><span>Overall risk: {level}</span></div>")
     note(risk["headline"])
-    st.html(f"<p class='note'><b>Is it fake?</b> {risk['fake']}</p><p class='note'><b>Is it a scam?</b> {risk['scam']}</p>")
-    if level in ("Medium", "High"):  # otherwise the two answers already say everything
+    st.html("".join(f"<p class='note'><b>{row['name']}: {'–' if row['score'] is None else row['score']}</b> · {html.escape(row['text'])}</p>"
+                    for row in risk["rows"]))
+    st.caption(NOT_PROBABILITY)
+    if level in ("Medium", "High"):  # otherwise the rows already say everything
         rows = "".join(f"<p>{html.escape(reason)}</p>" for reason in risk["reasons"])
         st.html(f"<div class='transcript'><h3>What we found</h3>{rows}</div>")
     else:
         note(NO_LEVEL_NOTE if level is None else LOW)
-    if risk["missing"]:
-        rows = "".join(f"<p>{html.escape(text)}</p>" for text in risk["missing"])
-        st.html(f"<div class='transcript'><h3>Not checked</h3>{rows}</div>")

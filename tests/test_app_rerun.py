@@ -105,7 +105,7 @@ def test_rerun_keeps_the_report_and_runs_nothing(counts, video):
     assert done(counts) == [1, 0, 0, 0]
     at.button(key="analyze").click().run()
     first = page(at)
-    assert "Scam risk" in first and "Send the money today." in first and "0.20" in first
+    assert "Scam risk" in first and "Send the money today." in first and "<b>No clear signs</b> · 20<" in first
     assert done(counts) == [1, 1, 1, 1]
     at.run().run()
     assert page(at) == first
@@ -131,7 +131,7 @@ def test_failed_check_keeps_the_rest_and_is_not_tried_again(counts, video):
     at.run()
     text = page(at)
     assert section.FAILED in text and "Scam risk" not in text
-    assert "Send the money today." in text and "0.20" in text  # transcript and face score
+    assert "Send the money today." in text and "<b>No clear signs</b> · 20<" in text  # transcript and face score
     assert done(counts) == [1, 1, 1, 1]
 
 
@@ -145,7 +145,7 @@ def test_no_transcript_says_that_the_check_was_not_run(counts, video, case):
     at.button(key="analyze").click().run()
     text = page(at)
     assert (section.NO_SPEECH if case == "no audio" else section.NOT_RUN) in text
-    assert "Scam risk" not in text and "0.20" in text
+    assert "Scam risk" not in text and "<b>No clear signs</b> · 20<" in text
     assert counts["content"] == 0
 
 
@@ -162,8 +162,8 @@ def test_scam_score_is_in_the_technical_details(counts, video):
     at = start(video)
     at.button(key="analyze").click().run()
     assert at.expander[-1].label == "Technical details"
-    assert scores(at) == ["0.90"] and len(at.expander[-1].metric) == 4
-    assert scores(at.run()) == ["0.90"]
+    assert scores(at) == ["90"] and len(at.expander[-1].metric) == 4
+    assert scores(at.run()) == ["90"]
 
 
 def test_scam_score_is_shown_without_a_face(counts, video, monkeypatch):
@@ -171,7 +171,7 @@ def test_scam_score_is_shown_without_a_face(counts, video, monkeypatch):
     monkeypatch.setitem(FACE, "faces", [])
     at = start(video)
     at.button(key="analyze").click().run()
-    assert scores(at) == ["0.90"] and len(at.expander[-1].metric) == 1
+    assert scores(at) == ["90"] and len(at.expander[-1].metric) == 1
 
 
 def test_no_scam_score_after_a_failure(counts, video):
@@ -198,43 +198,49 @@ def top(at: AppTest) -> str:
     return unescape(text[:text.index("Face analysis")])
 
 
-HIGH, MEDIUM, LOW = (f"<b>{level}</b><span>Overall risk</span>" for level in ("High", "Medium", "Low"))
+HIGH, MEDIUM, LOW = (f"<span>Overall risk: {level}</span>" for level in ("High", "Medium", "Low"))
 NO_FACE = {"prob": None, "faces": [], "per_frame": [], "frames_with_face": 0}
+CLEAR, UNCLEAR, SIGNS = "No clear signs found", "Not conclusive", "Signs found"
 
 
-@pytest.mark.parametrize("face, content, level, fake, scam, headline", [
-    ({"prob": 0.9}, 0.1, HIGH, "Signs found", "No clear signs found", "The person may be fake. No clear scam signs in the speech."),
-    ({"prob": 0.1}, 0.9, HIGH, "No clear signs found", "Signs found", "The speech has scam signs. No clear signs that the person is fake."),
-    ({"prob": 0.9}, 0.9, HIGH, "Signs found", "Signs found", "The person may be fake, and the speech has scam signs."),
-    ({"prob": 0.5}, 0.1, MEDIUM, "Not conclusive", "No clear signs found", risk.FACE_UNCLEAR),
-    ({"prob": 0.65}, 0.1, MEDIUM, "Signs found", "No clear signs found", risk.FACE_FAKE),
-    ({"prob": 0.1}, 0.1, LOW, "No clear signs found", "No clear signs found", risk.LOW),
-    ({"prob": 0.1}, RuntimeError("x"), risk.NO_LEVEL, "No clear signs found", "Not checked", risk.NO_LEVEL_NOTE),
-    ({"prob": 0.9}, RuntimeError("x"), HIGH, "Signs found", "Not checked", f"Speech: {section.FAILED}"),
-    (NO_FACE, 0.1, LOW, "Not checked", "No clear signs found", f"Face: {risk.NO_FACE}"),
-    (NO_FACE, 0.9, HIGH, "Not checked", "Signs found", "We couldn't check if the person is fake."),
-    (NO_FACE, RuntimeError("x"), risk.NO_LEVEL, "Not checked", "Not checked", "We couldn't check the person or the speech."),
+@pytest.mark.parametrize("face, content, level, score, face_row, content_row, text", [
+    ({"prob": 0.9}, 0.1, HIGH, 90, f"90</b> · {SIGNS}", f"10</b> · {CLEAR}", "The person may be fake. No clear scam signs in the speech."),
+    ({"prob": 0.1}, 0.9, HIGH, 90, f"10</b> · {CLEAR}", f"90</b> · {SIGNS}", "The speech has scam signs. No clear signs that the person is fake."),
+    ({"prob": 0.8}, 0.9, HIGH, 90, f"80</b> · {SIGNS}", f"90</b> · {SIGNS}", "The person may be fake, and the speech has scam signs."),
+    ({"prob": 0.5}, 0.1, MEDIUM, 50, f"50</b> · {UNCLEAR}", f"10</b> · {CLEAR}", risk.FACE_UNCLEAR),
+    ({"prob": 0.696}, 0.1, MEDIUM, 69, f"69</b> · {SIGNS}", f"10</b> · {CLEAR}", risk.FACE_FAKE),
+    ({"prob": 0.1}, 0.05, LOW, 10, f"10</b> · {CLEAR}", f"5</b> · {CLEAR}", risk.LOW),
+    ({"prob": 0.1}, RuntimeError("x"), risk.NO_LEVEL, None, f"10</b> · {CLEAR}", f"–</b> · {section.FAILED}", risk.NO_LEVEL_NOTE),
+    ({"prob": 0.9}, RuntimeError("x"), HIGH, 90, f"90</b> · {SIGNS}", f"–</b> · {section.FAILED}", "The person may be fake."),
+    (NO_FACE, 0.1, LOW, 10, f"–</b> · {risk.NO_FACE}", f"10</b> · {CLEAR}", "We couldn't check if the person is fake."),
+    (NO_FACE, 0.9, HIGH, 90, f"–</b> · {risk.NO_FACE}", f"90</b> · {SIGNS}", "We couldn't check if the person is fake."),
+    (NO_FACE, RuntimeError("x"), risk.NO_LEVEL, None, f"–</b> · {risk.NO_FACE}", f"–</b> · {section.FAILED}",
+     "We couldn't check the person or the speech."),
 ])
-def test_combined_level(counts, video, monkeypatch, face, content, level, fake, scam, headline):
+def test_combined_level(counts, video, monkeypatch, face, content, level, score, face_row, content_row, text):
     for name, value in face.items():
         monkeypatch.setitem(FACE, name, value)
     counts["result"] = content if isinstance(content, Exception) else CONTENT | {"score": content}
     at = start(video)
     at.button(key="analyze").click().run()
-    text = top(at)
-    for expected in (level, f"<b>Is it fake?</b> {fake}<", f"<b>Is it a scam?</b> {scam}<", headline):
-        assert expected in text
-    assert sum(other in text for other in (HIGH, MEDIUM, LOW, risk.NO_LEVEL)) == 1
+    shown = top(at)
+    for expected in (level, f"<b>Face: {face_row}<", "<b>Voice: –</b> · Not available yet<", f"<b>Content: {content_row}<", text):
+        assert expected in shown
+    assert (f"<b>{score}</b>{level}" in shown) == (score is not None)
+    assert sum(other in shown for other in (HIGH, MEDIUM, LOW, risk.NO_LEVEL)) == 1
+    assert risk.NOT_PROBABILITY in [caption.value for caption in at.caption]
     assert risk.CHECKING not in page(at) and "likely real" not in page(at).lower()
+    if face["prob"] is not None:  # the same number in the face part
+        assert f"</b> · {int(face['prob'] * 1000) // 10}<" in page(at)[page(at).index("Face analysis"):]
     before = done(counts)
-    assert top(at.run()) == text and done(counts) == before
+    assert top(at.run()) == shown and done(counts) == before
 
 
 def test_no_sound_is_skipped_but_a_failed_transcription_is_not_low(counts, video):
     audio, counts["audio"] = counts["audio"], None
     at = start(video)
     at.button(key="analyze").click().run()
-    assert LOW in top(at) and f"Speech: {section.NO_SPEECH}" in top(at)
+    assert LOW in top(at) and f"Content: –</b> · {section.NO_SPEECH}" in top(at)
     counts["audio"], counts["transcript"] = audio, RuntimeError("broken")
     at.button(key="again").click().run()
     assert risk.NO_LEVEL in top(at) and section.NO_TRANSCRIPT in top(at)

@@ -16,6 +16,7 @@ import yaml
 
 from checks.llm_check import LLMCheck
 from checks.llm_server import LocalServer, NotEnoughGpuMemory
+from checks.risk import points
 from utils.gpu import free_models
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,7 +115,7 @@ def signs_html(signs: list[dict], title: str, time_label) -> str:
 
 def show_result(result: dict, note, time_label) -> None:
     level = risk_level(result["score"])
-    st.html(f"<p class='note' style='color:{COLORS[level]}'><b>Scam risk: {level}</b></p>")  # small: the combined level is the big one
+    st.html(f"<p class='note' style='color:{COLORS[level]}'><b>Scam risk: {level}</b> · {points(result['score'])}</p>")  # small: the combined score is the big one
     signs = result["signs"]
     if level == "Low":
         note(LOW)

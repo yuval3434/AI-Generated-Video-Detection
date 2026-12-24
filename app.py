@@ -16,6 +16,7 @@ import streamlit as st
 import yaml
 from PIL import Image
 
+from checks.risk import points
 from ui.content_section import content_section
 from ui.risk_section import face_item, show_checking, show_risk
 from utils.audio import SAMPLE_RATE, extract_audio
@@ -114,16 +115,16 @@ def time_label(seconds: float) -> str:
 
 
 def show_score(result: dict) -> None:
-    """The face score, in small text: the combined level at the top is the main result."""
+    """The face score, in small text: the combined score at the top is the main result."""
     prob = result["prob"]
     if prob is None:
         note("No face found in the video, so the face check could not run.")
         return
-    zones = [("No clear signs", f"below {REAL_BELOW:g}", REAL_BELOW, "#1E6B3A"),
-             ("Not conclusive", f"{REAL_BELOW:g} to {FAKE_ABOVE:g}", FAKE_ABOVE - REAL_BELOW, "#8A5A00"),
-             ("Signs found", f"from {FAKE_ABOVE:g}", 1 - FAKE_ABOVE, "#B3342D")]
+    zones = [("No clear signs", f"below {points(REAL_BELOW)}", REAL_BELOW, "#1E6B3A"),
+             ("Not conclusive", f"{points(REAL_BELOW)} to {points(FAKE_ABOVE)}", FAKE_ABOVE - REAL_BELOW, "#8A5A00"),
+             ("Signs found", f"from {points(FAKE_ABOVE)}", 1 - FAKE_ABOVE, "#B3342D")]
     st.html(
-        f"<p class='note'><b>{verdict(prob)}</b> · {prob:.2f}</p>"
+        f"<p class='note'><b>{verdict(prob)}</b> · {points(prob)}</p>"
         f"<div class='scale'><i class='mark' style='left:{prob:.1%}'></i>"
         + "".join(f"<div style='width:{width:.2%}'><i style='background:{zone_color}'></i>{name}<small>{limits}</small></div>"
                   for name, limits, width, zone_color in zones)
@@ -139,7 +140,7 @@ def face_grid(result: dict, indexes: list[int], size: str) -> None:
         Image.fromarray(result["faces"][i]).save(buffer, "JPEG", quality=88)
         when = time_label(result["face_times"][i])
         figures += (f"<figure><img src='data:image/jpeg;base64,{base64.b64encode(buffer.getvalue()).decode()}' "
-                    f"alt='Face at {when}'><figcaption><b>{result['per_frame'][i]:.2f}</b> at {when}</figcaption></figure>")
+                    f"alt='Face at {when}'><figcaption><b>{points(result['per_frame'][i])}</b> at {when}</figcaption></figure>")
     st.html(f"<div class='faces {size}'>{figures}</div>")
 
 
@@ -158,12 +159,12 @@ def show_faces(result: dict) -> None:
 
 
 def score_chart(per_frame: list[float]) -> alt.Chart:
-    """Line chart of the per-frame scores, with the y axis fixed to 0-1 so peaks are never cut off."""
-    data = pd.DataFrame({"frame": range(len(per_frame)), "score": per_frame})
+    """Line chart of the per-frame scores, with the y axis fixed to 0-100 so peaks are never cut off."""
+    data = pd.DataFrame({"frame": range(len(per_frame)), "score": [points(score) for score in per_frame]})
     return alt.Chart(data).mark_line(color="#111", point=alt.OverlayMarkDef(color="#111")).encode(
         x=alt.X("frame:Q", title="Frame with face", axis=alt.Axis(tickMinStep=1, format="d")),
-        y=alt.Y("score:Q", title="Fake probability", scale=alt.Scale(domain=[0, 1])),
-        tooltip=["frame", alt.Tooltip("score", format=".2f")],
+        y=alt.Y("score:Q", title="Face score", scale=alt.Scale(domain=[0, 100])),
+        tooltip=["frame", "score"],
     )
 
 
@@ -173,7 +174,7 @@ def show_details(result: dict | None, scam_score: float | None) -> None:
         return
     with st.container(key="details"), st.expander("Technical details"):
         if scam_score is not None:
-            st.metric("Scam score (model estimate, not a probability)", f"{scam_score:.2f}")
+            st.metric("Scam score (model estimate, not a probability)", points(scam_score))
         if result is None:
             return
         c1, c2, c3 = st.columns(3)

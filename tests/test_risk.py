@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from checks.risk import CLEAR, NOT_CHECKED, SIGNS, UNCLEAR, combine
+from checks.risk import CLEAR, NOT_AVAILABLE, NOT_CHECKED, SIGNS, UNCLEAR, combine, points
 
 CONFIG = yaml.safe_load((Path(__file__).resolve().parents[1] / "config.yaml").read_text(encoding="utf-8"))
 LIMITS = CONFIG["risk"] | {"fake_from": CONFIG["thresholds"]["fake_above"]}
@@ -138,17 +138,52 @@ def test_an_empty_list_has_no_answers():
     assert (result["fake"], result["scam"]) == (NOT_CHECKED, NOT_CHECKED)
 
 
-def test_missing_says_what_and_why():
-    result = run(face="not_applicable", content="failed")
-    assert result["missing"] == ["Speech: content failed", "Face: face not_applicable"]
-    assert run(face=0.1, content=0.1)["missing"] == []  # the voice check is absent, that is not a failure
+def rows(result):
+    assert [row["name"] for row in result["rows"]] == ["Face", "Voice", "Content"]
+    return [(row["score"], row["text"]) for row in result["rows"]]
+
+
+def test_one_row_per_check():
+    assert rows(run(face=0.5, voice=0.65, content=0.1)) == [(50, UNCLEAR), (65, SIGNS), (10, CLEAR)]
+    assert rows(run(content=0.65, face=0.6)) == [(60, SIGNS), (None, NOT_AVAILABLE), (65, UNCLEAR)]
+
+
+def test_a_row_without_a_score_has_the_reason_and_never_zero():
+    assert rows(run(face="not_applicable", voice="failed", content="failed")) == [
+        (None, "face not_applicable"), (None, "voice failed"), (None, "content failed")]
+    assert rows(run(face=0.0, content=0.0))[0] == (0, CLEAR)  # a real 0 is still a score
+    result = run(face=0.1, content=0.1)
+    assert rows(result)[1] == (None, NOT_AVAILABLE) and result["level"] == "Low"  # the absent voice check is not a failure
+
+
+@pytest.mark.parametrize("values, level, score", [
+    ({"face": 0.1, "content": 0.95}, "High", 95), ({"face": 0.91, "voice": 0.3, "content": 0.05}, "High", 91),
+    ({"face": 0.696, "content": 0.1}, "Medium", 69), ({"face": 0.7, "content": 0.1}, "High", 70),
+    ({"face": 0.3999, "content": 0.1}, "Low", 39), ({"face": 0.4, "content": 0.1}, "Medium", 40),
+    ({"face": 0.8, "content": "failed"}, "High", 80), ({"face": "not_applicable", "content": 0.2}, "Low", 20),
+    ({"face": 0.1, "content": "failed"}, None, None), ({"face": "failed", "content": "failed"}, None, None), ({}, None, None),
+])
+def test_final_score_is_the_highest_one_rounded_down(values, level, score):
+    result = run(**values)
+    assert (result["level"], result["score"]) == (level, score)
+
+
+def test_points():
+    assert [points(i / 100) for i in range(101)] == list(range(101))  # 0.29 * 100 is 28.999999999999996
+    assert [points(s) for s in (0.696, 0.6999999999999999, 0.999, 1e-7, 1.0)] == [69, 69, 99, 0, 100]
+
+
+def test_the_number_never_contradicts_the_level():
+    for i in range(10001):
+        result = run(face=i / 10000)
+        assert result["level"] == ("High" if result["score"] >= 70 else "Medium" if result["score"] >= 40 else "Low")
 
 
 @pytest.mark.parametrize("score", [None, float("nan"), -0.1, 1.1])
 def test_ok_without_a_valid_score_is_never_low(score):
     broken = item("content", 0.1) | {"score": score}
     result = combine([item("face", 0.1), broken], **LIMITS)
-    assert result["level"] is None and result["missing"]
+    assert result["level"] is None and result["score"] is None and result["rows"][2]["score"] is None
 
 
 def test_input_is_not_changed_and_no_state_is_kept():

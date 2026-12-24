@@ -82,7 +82,7 @@ def has_level(page: str) -> bool:
 
 @pytest.mark.parametrize("score, level", [(0, "Low"), (0.39, "Low"), (0.4, "Medium"), (0.69, "Medium"), (0.7, "High"), (1, "High")])
 def test_levels(show, score, level):
-    assert f"<b>Scam risk: {level}</b>" in show(speech(), answer(score))
+    assert f"<b>Scam risk: {level}</b> · {round(score * 100)}<" in show(speech(), answer(score))
 
 
 def test_high_shows_explanation_category_quote_and_time(show):
@@ -202,8 +202,9 @@ def test_the_same_words_at_another_time_stay_separate():
     assert len(section.group_signs([SIGN, SIGN | {"start": 30.0, "end": 35.0}])) == 2
 
 
-def test_score_is_returned_but_not_shown_in_the_section(show):
-    assert "0.95" not in show(speech(), answer(0.95, [SIGN, SECRET]))
+def test_score_is_returned_and_shown_from_0_to_100(show):
+    page = show(speech(), answer(0.95, [SIGN, SECRET]))
+    assert "Scam risk: High</b> · 95<" in page and "0.95" not in page
     assert show.calls["returned"] == {"name": "content", "status": "ok", "score": 0.95, "reason": "The speaker asks for money."}
 
 
