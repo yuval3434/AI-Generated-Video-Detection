@@ -3,6 +3,93 @@
 Raw outputs (CSV + histogram per run) are written to `results/` by `scripts/evaluate.py`. That folder is not in git;
 this file keeps the summary. Add a new section for every run that matters.
 
+## 2026-12-24 - One combined risk level: the rule and its price
+
+**Rule (A, chosen by the team).** The code is in `checks/risk.py`, the limits are `risk` in `config.yaml`. The highest check decides:
+
+- **High:** at least one check scored 0.7 or more. **Medium:** no High, and at least one check scored 0.4 or more.
+- **Low:** every check that ran is below 0.4, and none failed. No face or no speech is not a failure, the page says what was skipped.
+- **Not enough information:** no check has a score, or a check failed and the others are all low.
+
+**Why there is no average.** A real person can record a scam. A low face score must not lower a high content score.
+
+**High does not mean that the video is AI-generated.** So the page always answers two separate questions: "Is it fake?" (face, and later voice)
+and "Is it a scam?" (content). Each answer is one of: signs found, not conclusive, no clear signs found, not checked.
+Fake: signs from 0.6, not conclusive from 0.4. Scam: signs from 0.7, not conclusive from 0.4. The page never says that a person is real.
+
+**Different from the requirements on purpose.** [03_Requirements.md](03_Requirements.md) says to show no level when a service fails, so that no false Low is shown.
+We keep a High or Medium that another check already gave, because a failure cannot make it wrong. Only Low needs all the checks.
+
+### Two rules, compared on scores we already had
+
+Both were fixed and committed before computing the numbers below. No model was run (`python scripts/compare_risk_rules.py`).
+
+- **A:** Medium starts at 0.4 for every check.
+- **B:** face Medium starts at 0.6. A face score from 0.4 up to 0.6 only adds the note "The face check was not conclusive." The rest is as in A.
+
+**B was suggested after we saw the SDFVD scores, so SDFVD cannot prove that B is better.** The degraded versions are 40 of the same videos, so they are not an
+independent test either.
+
+**Face check alone** (`GenD_PE_L`). "original" is SDFVD as it is, the others are [re-encoded versions](#2026-12-22---does-lower-video-quality-cause-gend_pe_l-errors).
+
+| Set | Videos | Rule | Low | of them with the note | Medium | High |
+|---|---|---|---|---|---|---|
+| original | real (53) | A | 37 | 0 | 11 | 5 |
+| original | real (53) | B | 44 | 7 | 4 | 5 |
+| original | fake (53) | A | 2 | 0 | 7 | 44 |
+| original | fake (53) | B | 2 | 0 | 7 | 44 |
+| control | fake (20) | A | 0 | 0 | 1 | 19 |
+| control | fake (20) | B | 1 | 1 | 0 | 19 |
+| control | real (20) | A | 19 | 0 | 1 | 0 |
+| control | real (20) | B | 20 | 1 | 0 | 0 |
+| downscaled | fake (20) | A | 0 | 0 | 4 | 16 |
+| downscaled | fake (20) | B | 1 | 1 | 3 | 16 |
+| downscaled | real (20) | A | 10 | 0 | 4 | 6 |
+| downscaled | real (20) | B | 12 | 2 | 2 | 6 |
+| compressed | fake (20) | A | 13 | 0 | 5 | 2 |
+| compressed | fake (20) | B | 17 | 4 | 1 | 2 |
+| compressed | real (20) | A | 16 | 0 | 2 | 2 |
+| compressed | real (20) | B | 18 | 2 | 0 | 2 |
+| downscaled + compressed | fake (20) | A | 4 | 0 | 9 | 7 |
+| downscaled + compressed | fake (20) | B | 11 | 7 | 2 | 7 |
+| downscaled + compressed | real (20) | A | 9 | 0 | 5 | 6 |
+| downscaled + compressed | real (20) | B | 12 | 3 | 2 | 6 |
+| moderate | fake (20) | A | 10 | 0 | 3 | 7 |
+| moderate | fake (20) | B | 12 | 2 | 1 | 7 |
+| moderate | real (20) | A | 15 | 0 | 4 | 1 |
+| moderate | real (20) | B | 16 | 1 | 3 | 1 |
+
+**Content check alone** (the two rules are the same here). `dev` and `dev_hard` were used to improve the prompt, so their numbers are probably too good.
+
+| Set | Texts | Rule | Low | of them with the note | Medium | High |
+|---|---|---|---|---|---|---|
+| dev | scam (20) | A and B | 0 | 0 | 0 | 20 |
+| dev | normal (20) | A and B | 19 | 0 | 1 | 0 |
+| dev_hard | scam (25) | A and B | 2 | 0 | 3 | 20 |
+| dev_hard | normal (25) | A and B | 22 | 0 | 1 | 2 |
+| test | scam (50) | A and B | 0 | 0 | 1 | 49 |
+| test | normal (50) | A and B | 48 | 0 | 1 | 1 |
+
+**Voice check alone** (`AASIST4`, not in the dashboard yet): 5 of 50 real celebrities get Medium or High (2 above 0.6, 3 between 0.4 and 0.6).
+The results were not reported at 0.7, so we can't split Medium and High.
+
+**Why A won**
+
+- On clean files B is better: real videos with Medium or High fall from 16 to 9 of 53, and no more fakes get Low.
+- On degraded files B costs more than it saves. In the four degraded versions together (without control) it removes 8 false alarms of 80,
+  but 14 more fakes of 80 get Low (41 instead of 27). In "moderate" it removes 1 false alarm and adds 2 fakes with Low.
+- Suspicious videos usually arrive compressed, and a false Low is worse than an extra Medium. High is the same in both rules.
+
+### Known problems
+
+- **A is above our limit for false alarms.** The limit is 20% (Q4, which we also use here), and A gives 16 of 53 (30%) on SDFVD from the face check alone.
+  We accept this knowingly until we test on our own videos. B gives 9 of 53 (17%).
+- **The bigger problem: in "moderate", at least half of the fakes get Low under both rules** (10 of 20 with A, 12 of 20 with B). In "compressed" it is 13 and 17 of 20.
+  No rule on top can fix this, because the face scores themselves are too low.
+  That is why Low must always say that it doesn't prove that the video is real or safe.
+- More checks mean more false alarms, because one check is enough to raise the level. The voice check will add its own.
+- **There is no test yet on complete videos with all the checks together.** All the numbers above are for one check at a time.
+
 ## 2026-12-22 - Scam signs in the transcript: rule written before any detector code
 
 **Status: locked. Score: Qwen3.5-4B (Q4_K_M) alone, prompt v2, thinking off, prompt cache off, limit 0.7. Signs: check s1, all categories named.

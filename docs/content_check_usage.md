@@ -62,14 +62,15 @@ Each run adds a line to `results/content_check_log.csv` on your computer: score,
 ```
 
 Levels (R7): **0.7 or higher = High**, 0.4 to 0.7 = Medium, below 0.4 = Low. Do not change these limits. For the dashboard they are in `config.yaml`.
+This is only the scam risk. The combined level at the top of the page also uses the face check, see `checks/risk.py` and [results.md](results.md).
 
 ## 4. Cases the dashboard shows
 
 | Case | How you see it | Show |
 | --- | --- | --- |
-| No sound, or the transcription failed | there is no transcript | "The scam check was not run." |
+| Reading the sound or the transcription failed | there is no transcript | "The scam check was not run." |
 | Not installed | a variable from step 1 is not set, or its file does not exist | "The content check is not installed on this computer." |
-| No speech | `score` is `None` (also with an empty list) | "No speech was found." No level. |
+| No sound or no speech | `score` is `None` (also with an empty list) | "No speech was found." No level. |
 | Not English | `speech["language"]` is not `"en"` | "The content check works only in English." Do not call the check. |
 | Not enough GPU memory | `NotEnoughGpuMemory` | "Not enough GPU memory for the content check. Close other programs and try again." |
 | **The check failed**: no answer from the model, server did not start | an exception | "The content check could not run." **No level, and never "Low".** The exception is in the log. |
@@ -77,6 +78,8 @@ Levels (R7): **0.7 or higher = High**, 0.4 to 0.7 = Medium, below 0.4 = Low. Do 
 | Signs could not be checked | `explanation` says so, `signs` is empty | The level and the `explanation`. |
 | Low score with signs | `score < 0.4` and `signs` is not empty | Low, "No clear scam signs found." and the quotes, with "These phrases can also appear in honest messages." Never "safe". |
 | Sign without a name | `category` is `None` | Only the quote. Not used today, but the code allows it. |
+
+`content_section()` returns the outcome for the combined level. No speech is `not_applicable`, every other case without a score is `failed`.
 
 Medium and High show the `explanation`, and each quote with its time. With exactly one sign they show "This part sounds suspicious:"
 and "Possible secrecy" instead, because one quote is weak evidence. The score is only in "Technical details". Use `html.escape()` on quotes, like in `show_transcript`: they come from the video.
