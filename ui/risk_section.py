@@ -53,7 +53,7 @@ def show_risk(checks: list[dict], note) -> None:
     note(risk["headline"])
     st.html("".join(f"<p class='note'><b>{row['name']}: {'–' if row['score'] is None else row['score']}</b> · {html.escape(row['text'])}</p>"
                     for row in risk["rows"]))
-    st.caption(NOT_PROBABILITY)
+    st.html(f"<div class='transcript'><p>{NOT_PROBABILITY}</p></div>")  # small, grey and centered
     if level in ("Medium", "High"):  # otherwise the rows already say everything
         rows = "".join(f"<p>{html.escape(reason)}</p>" for reason in risk["reasons"])
         st.html(f"<div class='transcript'><h3>What we found</h3>{rows}</div>")

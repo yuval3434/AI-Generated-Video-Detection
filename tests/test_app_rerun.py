@@ -228,7 +228,7 @@ def test_combined_level(counts, video, monkeypatch, face, content, level, score,
         assert expected in shown
     assert (f"<b>{score}</b>{level}" in shown) == (score is not None)
     assert sum(other in shown for other in (HIGH, MEDIUM, LOW, risk.NO_LEVEL)) == 1
-    assert risk.NOT_PROBABILITY in [caption.value for caption in at.caption]
+    assert risk.NOT_PROBABILITY in shown
     assert risk.CHECKING not in page(at) and "likely real" not in page(at).lower()
     if face["prob"] is not None:  # the same number in the face part
         assert f"</b> · {int(face['prob'] * 1000) // 10}<" in page(at)[page(at).index("Face analysis"):]
