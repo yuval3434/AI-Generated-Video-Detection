@@ -77,12 +77,12 @@ def show(monkeypatch, tmp_path):
 
 
 def has_level(page: str) -> bool:
-    return "Scam risk" in page or any(f"<b>{level}</b>" in page for level in section.COLORS)
+    return "Scam risk" in page
 
 
 @pytest.mark.parametrize("score, level", [(0, "Low"), (0.39, "Low"), (0.4, "Medium"), (0.69, "Medium"), (0.7, "High"), (1, "High")])
 def test_levels(show, score, level):
-    assert f"<b>{level}</b><span>Scam risk</span>" in show(speech(), answer(score))
+    assert f"<b>Scam risk: {level}</b> · {round(score * 100)}<" in show(speech(), answer(score))
 
 
 def test_high_shows_explanation_category_quote_and_time(show):
@@ -127,7 +127,7 @@ def test_log_has_a_hash_and_no_text(show):
 
 def test_log_that_cannot_be_written_does_not_stop_the_check(show, monkeypatch, tmp_path):
     monkeypatch.setattr(section, "RUN_LOG", tmp_path)  # a folder, so opening it fails
-    assert "<b>High</b>" in show(speech(), answer(0.9, [SIGN]))
+    assert "Scam risk: High" in show(speech(), answer(0.9, [SIGN]))
 
 
 def test_nothing_is_logged_without_a_score(show):
@@ -137,7 +137,7 @@ def test_nothing_is_logged_without_a_score(show):
 
 def test_high_without_a_sign_keeps_the_explanation(show):
     page = show(speech(), answer(0.8, [], "The model finds this very suspicious, but we found no quote that clearly shows why."))
-    assert "<b>High</b>" in page and "no quote that clearly shows why" in page and "Signs found" not in page
+    assert "Scam risk: High" in page and "no quote that clearly shows why" in page and "Signs found" not in page
 
 
 def test_sign_without_a_category_shows_only_the_quote(show):
@@ -202,14 +202,37 @@ def test_the_same_words_at_another_time_stay_separate():
     assert len(section.group_signs([SIGN, SIGN | {"start": 30.0, "end": 35.0}])) == 2
 
 
-def test_score_is_returned_but_not_shown_in_the_section(show):
-    assert "0.95" not in show(speech(), answer(0.95, [SIGN])) and show.calls["returned"] == 0.95
+def test_score_is_returned_and_shown_from_0_to_100(show):
+    page = show(speech(), answer(0.95, [SIGN, SECRET]))
+    assert "Scam risk: High</b> · 95<" in page and "0.95" not in page
+    assert show.calls["returned"] == {"name": "content", "status": "ok", "score": 0.95, "reason": "The speaker asks for money."}
 
 
-@pytest.mark.parametrize("text, result", [(None, None), (speech("he"), None), (speech(), RuntimeError("failed"))])
-def test_no_score_if_the_check_did_not_run(show, text, result):
+@pytest.mark.parametrize("score, signs, reason", [
+    (0.1, [SIGN], section.LOW), (0.5, [SIGN], section.ONE_SIGN_REASON), (0.9, [], "The speaker asks for money.")])
+def test_reason_for_the_combined_level(show, score, signs, reason):
+    show(speech(), answer(score, signs))
+    assert show.calls["returned"]["reason"] == reason
+
+
+@pytest.mark.parametrize("text, result, status, reason", [
+    (None, None, "failed", section.NO_TRANSCRIPT),
+    (speech("he"), None, "failed", section.NOT_ENGLISH),
+    (speech("fr", []), None, "failed", section.NOT_ENGLISH),
+    (speech(None, []), None, "not_applicable", section.NO_SPEECH),
+    (speech(), answer(None), "not_applicable", section.NO_SPEECH),
+    (speech(), RuntimeError("failed"), "failed", section.FAILED),
+    (speech(), NotEnoughGpuMemory("details"), "failed", section.NO_MEMORY),
+])
+def test_status_if_the_check_did_not_run(show, text, result, status, reason):
     show(text, result)
-    assert show.calls["returned"] is None
+    assert show.calls["returned"] == {"name": "content", "status": status, "score": None, "reason": reason}
+
+
+def test_not_installed_is_a_failure(show, monkeypatch):
+    monkeypatch.delenv("LLAMA_SERVER")
+    show(speech(), answer(0.1))
+    assert (show.calls["returned"]["status"], show.calls["returned"]["reason"]) == ("failed", section.NOT_INSTALLED)
 
 
 def test_messages_are_different():

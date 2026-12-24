@@ -21,3 +21,9 @@ content_check:
   # Scam risk in the dashboard. Below medium_from = Low. checks/llm_check.py uses the same limits in its explanation
   medium_from: 0.4
   high_from: 0.7
+
+risk:
+  # The combined level (checks/risk.py). The highest check decides, there is no average.
+  # The same limits for every check. Why: docs/results.md, "One combined risk level".
+  medium_from: 0.4
+  high_from: 0.7

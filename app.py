@@ -16,7 +16,9 @@ import streamlit as st
 import yaml
 from PIL import Image
 
+from checks.risk import points
 from ui.content_section import content_section
+from ui.risk_section import face_item, show_checking, show_risk
 from utils.audio import SAMPLE_RATE, extract_audio
 from utils.faces import split_suspicious
 from utils.transcriber import LANGUAGES, Transcriber
@@ -29,8 +31,8 @@ from detectors.gend_detector import GenDDetector; DETECTOR = GenDDetector
 
 ROOT = Path(__file__).parent
 _THRESHOLDS = yaml.safe_load((ROOT / "config.yaml").read_text())["thresholds"]
-REAL_BELOW = _THRESHOLDS["real_below"]  # prob < REAL_BELOW  -> Likely real
-FAKE_ABOVE = _THRESHOLDS["fake_above"]  # prob > FAKE_ABOVE  -> Likely fake
+REAL_BELOW = _THRESHOLDS["real_below"]  # prob < REAL_BELOW  -> no clear signs
+FAKE_ABOVE = _THRESHOLDS["fake_above"]  # prob >= FAKE_ABOVE -> signs found
 MAX_SECONDS = 60
 TOP_FACES = 3  # show at most this many suspicious faces (score >= REAL_BELOW)
 WAVEFORM_BARS = 240
@@ -103,12 +105,9 @@ def part(title: str, subtitle: str) -> None:
     st.html(f"<div class='part'><h2>{title}</h2><p>{subtitle}</p></div>")
 
 
-def verdict(prob: float) -> tuple[str, str]:
-    if prob < REAL_BELOW:
-        return "Likely real", "#1E6B3A"
-    if prob > FAKE_ABOVE:
-        return "Likely fake", "#B3342D"
-    return "Uncertain", "#8A5A00"
+def verdict(prob: float) -> str:
+    """The page never says that a face is real: a low score only means that no clear signs were found."""
+    return "No clear signs" if prob < REAL_BELOW else "Signs found" if prob >= FAKE_ABOVE else "Not conclusive"
 
 
 def time_label(seconds: float) -> str:
@@ -116,16 +115,16 @@ def time_label(seconds: float) -> str:
 
 
 def show_score(result: dict) -> None:
+    """The face score, in small text: the combined score at the top is the main result."""
     prob = result["prob"]
     if prob is None:
         note("No face found in the video, so the face check could not run.")
         return
-    label, color = verdict(prob)
-    zones = [("Likely real", f"below {REAL_BELOW:g}", REAL_BELOW, "#1E6B3A"),
-             ("Uncertain", f"{REAL_BELOW:g} to {FAKE_ABOVE:g}", FAKE_ABOVE - REAL_BELOW, "#8A5A00"),
-             ("Likely fake", f"above {FAKE_ABOVE:g}", 1 - FAKE_ABOVE, "#B3342D")]
+    zones = [("No clear signs", f"below {points(REAL_BELOW)}", REAL_BELOW, "#1E6B3A"),
+             ("Not conclusive", f"{points(REAL_BELOW)} to {points(FAKE_ABOVE)}", FAKE_ABOVE - REAL_BELOW, "#8A5A00"),
+             ("Signs found", f"from {points(FAKE_ABOVE)}", 1 - FAKE_ABOVE, "#B3342D")]
     st.html(
-        f"<div class='score' style='color:{color}'><b>{prob:.2f}</b><span>{label}</span></div>"
+        f"<p class='note'><b>{verdict(prob)}</b> · {points(prob)}</p>"
         f"<div class='scale'><i class='mark' style='left:{prob:.1%}'></i>"
         + "".join(f"<div style='width:{width:.2%}'><i style='background:{zone_color}'></i>{name}<small>{limits}</small></div>"
                   for name, limits, width, zone_color in zones)
@@ -141,7 +140,7 @@ def face_grid(result: dict, indexes: list[int], size: str) -> None:
         Image.fromarray(result["faces"][i]).save(buffer, "JPEG", quality=88)
         when = time_label(result["face_times"][i])
         figures += (f"<figure><img src='data:image/jpeg;base64,{base64.b64encode(buffer.getvalue()).decode()}' "
-                    f"alt='Face at {when}'><figcaption><b>{result['per_frame'][i]:.2f}</b> at {when}</figcaption></figure>")
+                    f"alt='Face at {when}'><figcaption><b>{points(result['per_frame'][i])}</b> at {when}</figcaption></figure>")
     st.html(f"<div class='faces {size}'>{figures}</div>")
 
 
@@ -149,7 +148,6 @@ def show_faces(result: dict) -> None:
     """Show the suspicious faces, the rest in an expander. Skipped if the detector returns no faces."""
     if not result.get("faces") or not result.get("face_times"):
         return
-    part("Face analysis", "Are the faces real?")
     suspicious, rest = split_suspicious(result["per_frame"], REAL_BELOW, TOP_FACES)
     if suspicious:
         face_grid(result, suspicious, "large")
@@ -161,12 +159,12 @@ def show_faces(result: dict) -> None:
 
 
 def score_chart(per_frame: list[float]) -> alt.Chart:
-    """Line chart of the per-frame scores, with the y axis fixed to 0-1 so peaks are never cut off."""
-    data = pd.DataFrame({"frame": range(len(per_frame)), "score": per_frame})
+    """Line chart of the per-frame scores, with the y axis fixed to 0-100 so peaks are never cut off."""
+    data = pd.DataFrame({"frame": range(len(per_frame)), "score": [points(score) for score in per_frame]})
     return alt.Chart(data).mark_line(color="#111", point=alt.OverlayMarkDef(color="#111")).encode(
         x=alt.X("frame:Q", title="Frame with face", axis=alt.Axis(tickMinStep=1, format="d")),
-        y=alt.Y("score:Q", title="Fake probability", scale=alt.Scale(domain=[0, 1])),
-        tooltip=["frame", alt.Tooltip("score", format=".2f")],
+        y=alt.Y("score:Q", title="Face score", scale=alt.Scale(domain=[0, 100])),
+        tooltip=["frame", "score"],
     )
 
 
@@ -176,7 +174,7 @@ def show_details(result: dict | None, scam_score: float | None) -> None:
         return
     with st.container(key="details"), st.expander("Technical details"):
         if scam_score is not None:
-            st.metric("Scam score (model estimate, not a probability)", f"{scam_score:.2f}")
+            st.metric("Scam score (model estimate, not a probability)", points(scam_score))
         if result is None:
             return
         c1, c2, c3 = st.columns(3)
@@ -236,14 +234,15 @@ def is_finished(upload) -> bool:
 
 
 def analyze_audio(path: str) -> dict | None:
-    """Show the sound and the transcript. Return the transcript, or None if there is none."""
+    """Show the sound and the transcript. Return the transcript, without sentences if there is no sound.
+    None means that a step failed."""
     part("Audio analysis", "What is said in the video")
     ok, audio = attempt("Reading the sound...", lambda: extract_audio(path))
     if not ok:
         return None
     if audio is None or len(audio) == 0:
         note("No speech found.")
-        return None
+        return {"language": None, "sentences": []}
     show_waveform(audio)
     ok, speech = attempt("Transcribing speech...", lambda: load_transcriber().transcribe(audio))
     if ok:
@@ -252,17 +251,21 @@ def analyze_audio(path: str) -> dict | None:
     return speech
 
 
-def analyze(path: str, score_area) -> None:
-    """Run the checks one after the other (to save memory) and show each result as soon as it is ready."""
-    with score_area:
-        ok, face = attempt("Checking faces...", lambda: load_detector().predict(path))
-        if ok:
-            show_score(face)
+def analyze(path: str, risk_area) -> None:
+    """Run the checks one after the other (to save memory) and show the details of each as soon as it is ready.
+    The combined level comes last, in risk_area (an st.empty at the top)."""
+    with risk_area.container():
+        show_checking()
+    part("Face analysis", "Are there signs of a fake face?")
+    ok, face = attempt("Checking faces...", lambda: load_detector().predict(path))
     if ok:
+        show_score(face)
         show_faces(face)
     speech = analyze_audio(path)
-    scam_score = content_section(speech, st.session_state["report"]["steps"], (load_detector,), part, note, time_label)
-    show_details(face if ok and face["prob"] is not None else None, scam_score)
+    content = content_section(speech, st.session_state["report"]["steps"], (load_detector,), part, note, time_label)
+    show_details(face if ok and face["prob"] is not None else None, content["score"])
+    with risk_area.container():
+        show_risk([face_item(ok, face), content], note)
 
 
 def main() -> None:
@@ -302,7 +305,7 @@ def show_page() -> None:
             return
 
         with st.container(key="result"):
-            score_area = st.container()
+            risk_area = st.empty()
             again = st.empty()
         # "Analyze again" is only drawn after a run, so its click is read from the session state
         clicked = button.button("Analyze", type="primary", key="analyze") or st.session_state.get("again")
@@ -310,7 +313,7 @@ def show_page() -> None:
             st.session_state["report"] = {"file": upload.file_id, "steps": {}, "done": False}
         if clicked or is_finished(upload):
             button.empty()
-            analyze(path, score_area)
+            analyze(path, risk_area)
             st.session_state["report"]["done"] = True
             again.button("Analyze again", key="again")
     finally:
