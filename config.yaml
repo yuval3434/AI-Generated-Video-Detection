@@ -21,3 +21,10 @@ content_check:
   # Scam risk in the dashboard. Below medium_from = Low. checks/llm_check.py uses the same limits in its explanation
   medium_from: 0.4
   high_from: 0.7
+
+risk:
+  # The combined level (checks/risk.py). The highest check decides, there is no average.
+  # Optional: unclear_from. A score from there up to medium_from only adds a note.
+  face: {medium_from: 0.4, high_from: 0.7}
+  voice: {medium_from: 0.4, high_from: 0.7}
+  content: {medium_from: 0.4, high_from: 0.7}
