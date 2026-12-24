@@ -1,16 +1,15 @@
 """The rule that combines the checks into one level."""
 
-from itertools import permutations
+from itertools import permutations, product
 from pathlib import Path
 
 import pytest
 import yaml
 
-from checks.risk import combine
+from checks.risk import CLEAR, NOT_CHECKED, SIGNS, UNCLEAR, combine
 
-RULE_A = yaml.safe_load((Path(__file__).resolve().parents[1] / "config.yaml").read_text(encoding="utf-8"))["risk"]
-RULE_B = RULE_A | {"face": {"unclear_from": 0.4, "medium_from": 0.6, "high_from": 0.7}}
-NOTE = "The face check was not conclusive."
+CONFIG = yaml.safe_load((Path(__file__).resolve().parents[1] / "config.yaml").read_text(encoding="utf-8"))
+LIMITS = CONFIG["risk"] | {"fake_from": CONFIG["thresholds"]["fake_above"]}
 
 
 def item(name, value):
@@ -20,8 +19,14 @@ def item(name, value):
     return {"name": name, "status": "ok", "score": value, "reason": f"{name} reason"}
 
 
-def run(limits=RULE_A, **values):
-    return combine([item(name, value) for name, value in values.items()], limits)
+def run(**values):
+    return combine([item(name, value) for name, value in values.items()], **LIMITS)
+
+
+def test_limits_are_the_ones_of_the_content_check():
+    """Or the page could show "Scam risk: High" under a combined Medium."""
+    assert CONFIG["risk"] == {"medium_from": 0.4, "high_from": 0.7}
+    assert CONFIG["risk"] == {name: CONFIG["content_check"][name] for name in CONFIG["risk"]}
 
 
 @pytest.mark.parametrize("values, level", [
@@ -51,56 +56,104 @@ def run(limits=RULE_A, **values):
 ])
 def test_level_in_any_order(values, level):
     checks = [item(name, value) for name, value in values.items()]
-    results = [combine(list(order), RULE_A) for order in permutations(checks)]
+    results = [combine(list(order), **LIMITS) for order in permutations(checks)]
     assert results[0]["level"] == level
     assert all(result == results[0] for result in results)
 
 
 def test_order_does_not_matter_for_equal_scores():
     checks = [item(name, 0.8) for name in ("face", "voice", "content")]
-    assert len({str(combine(list(order), RULE_A)) for order in permutations(checks)}) == 1
+    assert len({str(combine(list(order), **LIMITS)) for order in permutations(checks)}) == 1
 
 
-def test_medium_and_high_give_only_the_reasons_that_raised_the_level():
-    assert run(face=0.1, voice=0.5, content=0.9)["reasons"] == ["content reason", "voice reason"]
-
-
-def test_low_and_no_level_give_all_the_reasons():
-    assert run(face=0.1, content=0.2)["reasons"] == ["content reason", "face reason"]
+def test_reasons_of_every_check_with_a_score_highest_first():
+    assert run(face=0.1, voice=0.5, content=0.9)["reasons"] == ["content reason", "voice reason", "face reason"]
     assert run(face=0.1, content="failed")["reasons"] == ["face reason"]
+
+
+FAKE_ANSWERS = {0.1: CLEAR, 0.399: CLEAR, 0.4: UNCLEAR, 0.599: UNCLEAR, 0.6: SIGNS, 0.7: SIGNS, "failed": NOT_CHECKED,
+                "not_applicable": NOT_CHECKED}
+SCAM_ANSWERS = {0.1: CLEAR, 0.399: CLEAR, 0.4: UNCLEAR, 0.699: UNCLEAR, 0.7: SIGNS, "failed": NOT_CHECKED,
+                "not_applicable": NOT_CHECKED}
+
+
+@pytest.mark.parametrize("face, content", list(product(FAKE_ANSWERS, SCAM_ANSWERS)))
+def test_the_two_answers_do_not_affect_each_other(face, content):
+    result = run(face=face, content=content)
+    assert (result["fake"], result["scam"]) == (FAKE_ANSWERS[face], SCAM_ANSWERS[content])
+    answers = {result["fake"], result["scam"]}
+    assert (result["level"] in ("Medium", "High")) == bool(answers & {SIGNS, UNCLEAR})
+    if result["level"] == "Low":
+        assert CLEAR in answers
+
+
+@pytest.mark.parametrize("face, voice, fake", [
+    (0.1, 0.1, CLEAR), (0.1, 0.5, UNCLEAR), (0.5, 0.1, UNCLEAR), (0.1, 0.6, SIGNS), (0.9, 0.1, SIGNS),
+    (0.9, "failed", SIGNS), ("failed", 0.9, SIGNS), (0.5, "failed", UNCLEAR),
+    (0.1, "failed", UNCLEAR), ("failed", 0.1, UNCLEAR),  # half an answer is not "no clear signs"
+    (0.1, "not_applicable", CLEAR), ("not_applicable", 0.1, CLEAR),
+    ("failed", "failed", NOT_CHECKED), ("not_applicable", "failed", NOT_CHECKED), ("not_applicable", "not_applicable", NOT_CHECKED),
+])
+def test_is_it_fake_comes_from_face_and_voice(face, voice, fake):
+    for content in SCAM_ANSWERS:
+        result = run(face=face, voice=voice, content=content)
+        assert (result["fake"], result["scam"]) == (fake, SCAM_ANSWERS[content])
+
+
+FAKE, SCAM = "The person may be fake.", "The speech has scam signs."
+FAKE_UNCLEAR, SCAM_UNCLEAR = "It's not clear if the person is fake.", "It's not clear if the speech is a scam."
+NO_FAKE, NO_SCAM = "No clear signs that the person is fake.", "No clear scam signs in the speech."
+FAKE_MISSING, SCAM_MISSING = "We couldn't check if the person is fake.", "We couldn't check the speech for scam signs."
+
+
+@pytest.mark.parametrize("face, content, headline", [
+    (0.9, 0.9, "The person may be fake, and the speech has scam signs."),
+    (0.9, 0.5, f"{FAKE} {SCAM_UNCLEAR}"),
+    (0.9, 0.1, f"{FAKE} {NO_SCAM}"),
+    (0.9, "failed", f"{FAKE} {SCAM_MISSING}"),
+    (0.5, 0.9, f"{SCAM} {FAKE_UNCLEAR}"),
+    (0.5, 0.5, f"{FAKE_UNCLEAR} {SCAM_UNCLEAR}"),
+    (0.5, 0.1, f"{FAKE_UNCLEAR} {NO_SCAM}"),
+    (0.5, "failed", f"{FAKE_UNCLEAR} {SCAM_MISSING}"),
+    (0.1, 0.9, f"{SCAM} {NO_FAKE}"),
+    (0.1, 0.5, f"{SCAM_UNCLEAR} {NO_FAKE}"),
+    (0.1, 0.1, f"{NO_FAKE} {NO_SCAM}"),
+    (0.1, "failed", f"{NO_FAKE} {SCAM_MISSING}"),
+    ("failed", 0.9, f"{SCAM} {FAKE_MISSING}"),
+    ("failed", 0.5, f"{SCAM_UNCLEAR} {FAKE_MISSING}"),
+    ("failed", 0.1, f"{NO_SCAM} {FAKE_MISSING}"),
+    ("failed", "failed", "We couldn't check the person or the speech."),
+])
+def test_headline_of_every_combination(face, content, headline):
+    assert run(face=face, content=content)["headline"] == headline
+    assert run(voice=face, content=content)["headline"] == headline
+    if "failed" in (face, content):  # the headline is the same for a check that had nothing to check
+        values = {"face": face, "content": content}
+        skipped = {name: "not_applicable" if value == "failed" else value for name, value in values.items()}
+        assert run(**skipped)["headline"] == headline
+
+
+def test_an_empty_list_has_no_answers():
+    result = run()
+    assert (result["fake"], result["scam"]) == (NOT_CHECKED, NOT_CHECKED)
 
 
 def test_missing_says_what_and_why():
     result = run(face="not_applicable", content="failed")
-    assert result["missing"] == ["Content check: content failed", "Face check: face not_applicable"]
+    assert result["missing"] == ["Speech: content failed", "Face: face not_applicable"]
     assert run(face=0.1, content=0.1)["missing"] == []  # the voice check is absent, that is not a failure
 
 
 @pytest.mark.parametrize("score", [None, float("nan"), -0.1, 1.1])
 def test_ok_without_a_valid_score_is_never_low(score):
     broken = item("content", 0.1) | {"score": score}
-    result = combine([item("face", 0.1), broken], RULE_A)
+    result = combine([item("face", 0.1), broken], **LIMITS)
     assert result["level"] is None and result["missing"]
-
-
-@pytest.mark.parametrize("face, level, notes", [
-    (0.399, "Low", []), (0.4, "Low", [NOTE]), (0.599, "Low", [NOTE]), (0.6, "Medium", []), (0.7, "High", [])])
-def test_unclear_face(face, level, notes):
-    result = run(RULE_B, face=face, content=0.1)
-    assert (result["level"], result["notes"]) == (level, notes)
-    assert ("face reason" in result["reasons"]) == (not notes)
-
-
-def test_unclear_face_with_other_checks():
-    result = run(RULE_B, face=0.5, content=0.9)
-    assert (result["level"], result["reasons"], result["notes"]) == ("High", ["content reason"], [NOTE])
-    assert run(RULE_B, face=0.5, content="failed")["level"] is None
-    assert run(RULE_B, face=0.1, content=0.4)["level"] == "Medium"  # only the face limit is different
 
 
 def test_input_is_not_changed_and_no_state_is_kept():
     checks = [item("face", 0.1), item("content", "failed")]
     before = [dict(check) for check in checks]
-    first = combine(checks, RULE_A)
-    assert combine([item("face", 0.9)], RULE_A)["level"] == "High"
-    assert checks == before and combine(checks, RULE_A) == first
+    first = combine(checks, **LIMITS)
+    assert combine([item("face", 0.9)], **LIMITS)["level"] == "High"
+    assert checks == before and combine(checks, **LIMITS) == first

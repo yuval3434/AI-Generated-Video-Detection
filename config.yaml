@@ -24,7 +24,6 @@ content_check:
 
 risk:
   # The combined level (checks/risk.py). The highest check decides, there is no average.
-  # Optional: unclear_from. A score from there up to medium_from only adds a note.
-  face: {medium_from: 0.4, high_from: 0.7}
-  voice: {medium_from: 0.4, high_from: 0.7}
-  content: {medium_from: 0.4, high_from: 0.7}
+  # The same limits for every check. Why: docs/results.md, "One combined risk level".
+  medium_from: 0.4
+  high_from: 0.7

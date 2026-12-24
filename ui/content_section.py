@@ -33,6 +33,8 @@ NO_MEMORY = "Not enough GPU memory for the content check. Close other programs a
 LOW = "No clear scam signs found."
 LOW_QUOTES = "These phrases can also appear in honest messages."
 ONE_SIGN = "This part sounds suspicious:"  # one quote alone is weak evidence
+ONE_SIGN_REASON = "One part of the speech sounds suspicious."
+NO_TRANSCRIPT = "There is no transcript, because an earlier step failed."
 
 _one_server = threading.Lock()  # two browser tabs share this process: the second one waits
 
@@ -57,16 +59,21 @@ def log_run(sentences: list[dict], score: float, layers: str) -> None:
         logging.exception("The content check log could not be written")
 
 
+def not_run(message: str, status: str = "failed") -> dict:
+    return {"status": status, "message": message}
+
+
 def run_check(speech: dict, loaders: tuple) -> dict:
-    """Return {"message": text} if there is no score, or {"result": the output of LLMCheck.check()}."""
+    """Return {"status": "ok", "result": the output of LLMCheck.check()}, or without a score
+    {"status": "not_applicable" (no speech) or "failed", "message": text}."""
     if speech["language"] not in (None, "en"):
-        return {"message": NOT_ENGLISH}
+        return not_run(NOT_ENGLISH)
     if not any(s["text"].strip() for s in speech["sentences"]):
-        return {"message": NO_SPEECH}
+        return not_run(NO_SPEECH, "not_applicable")
     exe, model_file = os.environ.get("LLAMA_SERVER", ""), os.environ.get("LLM_MODEL_FILE", "")
     if not (os.path.isfile(exe) and os.path.isfile(model_file)):
         logging.warning("Content check: set LLAMA_SERVER and LLM_MODEL_FILE, see docs/content_check_usage.md")
-        return {"message": NOT_INSTALLED}
+        return not_run(NOT_INSTALLED)
     try:
         with st.spinner("Checking for scam signs..."), _one_server:
             free_models(*loaders)  # a 4 GB GPU has no room for the other models and the language model
@@ -76,11 +83,11 @@ def run_check(speech: dict, loaders: tuple) -> dict:
                     log_run(speech["sentences"], result["score"], server.layers())
     except NotEnoughGpuMemory:
         logging.exception("Content check failed")
-        return {"message": NO_MEMORY}
+        return not_run(NO_MEMORY)
     except Exception:  # the details are too long for the user
         logging.exception("Content check failed")
-        return {"message": FAILED}
-    return {"message": NO_SPEECH} if result["score"] is None else {"result": result}
+        return not_run(FAILED)
+    return not_run(NO_SPEECH, "not_applicable") if result["score"] is None else {"status": "ok", "result": result}
 
 
 def group_signs(signs: list[dict]) -> list[dict]:
@@ -107,7 +114,7 @@ def signs_html(signs: list[dict], title: str, time_label) -> str:
 
 def show_result(result: dict, note, time_label) -> None:
     level = risk_level(result["score"])
-    st.html(f"<div class='score' style='color:{COLORS[level]}'><b>{level}</b><span>Scam risk</span></div>")
+    st.html(f"<p class='note' style='color:{COLORS[level]}'><b>Scam risk: {level}</b></p>")  # small: the combined level is the big one
     signs = result["signs"]
     if level == "Low":
         note(LOW)
@@ -119,25 +126,34 @@ def show_result(result: dict, note, time_label) -> None:
     else:
         note(result["explanation"])
         if signs:
-            st.html(signs_html(signs, "Signs found", time_label))
+            st.html(signs_html(signs, "Signs found" if level == "High" else "What was noticed", time_label))
 
 
-def content_section(speech: dict | None, saved: dict, loaders: tuple, part, note, time_label) -> float | None:
-    """Show the scam signs. Return the score for the technical details, or None if there is no score.
+def reason(result: dict) -> str:
+    """One sentence for the combined level."""
+    if risk_level(result["score"]) == "Low":
+        return LOW
+    return ONE_SIGN_REASON if len(result["signs"]) == 1 else result["explanation"]
 
-    speech is the result of Transcriber.transcribe(), or None if there is no transcript.
+
+def content_section(speech: dict | None, saved: dict, loaders: tuple, part, note, time_label) -> dict:
+    """Show the scam signs. Return the outcome as an item for checks.risk.combine().
+
+    speech is the result of Transcriber.transcribe(), without sentences if the video has no sound.
+    None means that reading the sound or the transcription failed.
 
     saved: a dict of this video. The outcome is kept there, so a rerun does not run the check again.
     loaders: the cached model loaders to free first. part, note, time_label: the helpers of app.py."""
     if speech is None:
         note(NOT_RUN)
-        return None
+        return {"name": "content", "status": "failed", "score": None, "reason": NO_TRANSCRIPT}
     part("Scam signs", "Does it sound like a scam?")
     if "content" not in saved:
         saved["content"] = run_check(speech, loaders)
     outcome = saved["content"]
-    if "result" not in outcome:
+    if outcome["status"] != "ok":
         note(outcome["message"])
-        return None
-    show_result(outcome["result"], note, time_label)
-    return outcome["result"]["score"]
+        return {"name": "content", "status": outcome["status"], "score": None, "reason": outcome["message"]}
+    result = outcome["result"]
+    show_result(result, note, time_label)
+    return {"name": "content", "status": "ok", "score": result["score"], "reason": reason(result)}
